@@ -1,6 +1,7 @@
 import 'package:hive/hive.dart';
 import '../../../services/local_source_writer_fence.dart';
 import 'package:flutter/foundation.dart';
+import '../../dev_acceptance/isolated_dev_profile_policy.dart';
 
 import '../../../features/drive_score/models/drive_score_algorithm_version.dart';
 import '../../../models/drive_session.dart';
@@ -138,6 +139,8 @@ class MyWorldRuntime {
   /// `enqueueDrive` is idempotent and skips drives that already have a
   /// successful validation result.
   static Future<void> drainPendingJobs() async {
+    // Never send local routes to Mapbox from the offline isolated DEV profile.
+    if (IsolatedDevProfilePolicy.enabled) return;
     if (_drainInFlight != null) return _drainInFlight!;
     final operation = SourceWriterBoundary.run('world_jobs', _drainPendingJobs);
     _drainInFlight = operation.whenComplete(() => _drainInFlight = null);

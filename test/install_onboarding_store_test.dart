@@ -50,4 +50,31 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'isolated DEV completion persists separately from legal completion',
+    () async {
+      final appPreferences = _MemoryBox();
+      final legacyProfile = _MemoryBox();
+      final store = InstallOnboardingStore(
+        appPreferences: appPreferences,
+        legacyProfile: legacyProfile,
+      );
+
+      await store.markIsolatedDevCompleted(
+        completedAt: DateTime.utc(2026, 12, 8),
+      );
+
+      expect(store.isIsolatedDevCompleted, isTrue);
+      expect(store.isCompleted, isFalse);
+      expect(appPreferences.get('onboarding_completed'), isNull);
+      expect(
+        InstallOnboardingStore(
+          appPreferences: appPreferences,
+          legacyProfile: legacyProfile,
+        ).isIsolatedDevCompleted,
+        isTrue,
+      );
+    },
+  );
 }

@@ -46,10 +46,12 @@ class LegalSafetyOnboardingPage extends StatefulWidget {
     super.key,
     required this.onContinue,
     this.catalogLoader,
+    this.testMode = false,
   });
 
   final VoidCallback onContinue;
   final LegalDocumentCatalogLoader? catalogLoader;
+  final bool testMode;
 
   @override
   State<LegalSafetyOnboardingPage> createState() =>
@@ -80,6 +82,12 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
           state.version == content.version;
     }
 
+    if (widget.testMode) {
+      return _kvkk.viewed &&
+          _privacy.viewed &&
+          _terms.viewed &&
+          _securityAcknowledged;
+    }
     return accepted('kvkk', _kvkk) &&
         accepted('privacy', _privacy) &&
         accepted('terms', _terms) &&
@@ -297,7 +305,20 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
                             ),
                             SizedBox(height: gap),
                             _safetyCard(compact),
-                            if (!catalog['kvkk'].canBeAccepted ||
+                            if (widget.testMode)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 8),
+                                child: Text(
+                                  'İZOLE GELİŞTİRME TESTİ: Bu sentetik içerik hukuki belge değildir. Devam etmek hukuki kabul veya açık rıza oluşturmaz.',
+                                  key: ValueKey('isolated_legal_test_notice'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Color(0xFFFFC266),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              )
+                            else if (!catalog['kvkk'].canBeAccepted ||
                                 !catalog['privacy'].canBeAccepted ||
                                 !catalog['terms'].canBeAccepted)
                               const Padding(
@@ -323,7 +344,9 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
                                   opacity: _canContinue(catalog) ? 1 : .46,
                                   duration: const Duration(milliseconds: 180),
                                   child: OnboardingPrimaryButton(
-                                    label: 'Okudum, Devam Et',
+                                    label: widget.testMode
+                                        ? 'Test İçeriğini İnceledim, Devam Et'
+                                        : 'Okudum, Devam Et',
                                     onPressed: () {
                                       if (_canContinue(catalog)) {
                                         widget.onContinue();

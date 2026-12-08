@@ -100,6 +100,27 @@ class MainActivity : FlutterFragmentActivity() {
                         )
                     }
                     result.success(markerEnabled && isolatedPackage)
+                } else if (call.method == "isIsolatedDevProfileAllowed") {
+                    @Suppress("DEPRECATION")
+                    val flaggedApplicationInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        packageManager.getApplicationInfo(
+                            packageName,
+                            PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+                        )
+                    } else {
+                        packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+                    }
+                    val metadata = flaggedApplicationInfo.metaData
+                    val debuggable = flaggedApplicationInfo.flags and
+                        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+                    result.success(
+                        packageName == "com.example.driveit_project.isolated_test" &&
+                            metadata != null &&
+                            metadata.get("driveit.isolated_owner_runtime") == true &&
+                            metadata.get("driveit.isolated_dev_profile") == true &&
+                            metadata.get("driveit.local_owner_runtime") == false &&
+                            debuggable,
+                    )
                 } else if (call.method == "isLocalProductionOwnerRuntime") {
                     val expectedPackage = "com.example.driveit_project"
                     val packageMatches = packageName == expectedPackage

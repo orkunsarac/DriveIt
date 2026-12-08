@@ -54,6 +54,14 @@ try{
     Reject 'Play rejects DEV input' $valid ':app:verifyAndroidApplicationId' 'Unexpected Maps input for DEV'
     Test-Guard 'normal selects DEV' @() ':app:verifyAndroidApplicationId' 'Verified Maps environment: DEV' $false $true
     Test-Guard 'isolated selects DEV' $dev ':app:verifyAndroidApplicationId' 'Verified Maps environment: DEV' $false $true
+    $isolatedDev=@('DRIVEIT_ISOLATED_ANDROID_TEST=true','DRIVEIT_ISOLATED_DEV_APP=true')
+    Test-Guard 'isolated DEV app profile allowed' $isolatedDev ':app:preDebugBuild' 'Verified Android applicationId: com.example.driveit_project.isolated_test' $false $true
+    Reject 'isolated DEV app requires isolated package' @('DRIVEIT_ISOLATED_DEV_APP=true') ':app:preDebugBuild' 'Isolated DEV app profile requires an offline isolated debug APK only.' $false
+    Reject 'isolated DEV app refuses Supabase target' ($isolatedDev+@('SUPABASE_URL=https://viqngnjfgknpxtoapzcg.supabase.co')) ':app:preDebugBuild' 'Isolated DEV app profile requires an offline isolated debug APK only.' $false
+    Reject 'isolated DEV app refuses cloud opt-in' ($isolatedDev+@('DRIVEIT_ACCOUNT_SYNC_ENABLED=true')) ':app:preDebugBuild' 'Isolated DEV app profile requires an offline isolated debug APK only.' $false
+    Reject 'isolated DEV app refuses group opt-in' ($isolatedDev+@('DRIVEIT_GROUP_DRIVE_ENABLED=true')) ':app:preDebugBuild' 'Isolated DEV app profile requires an offline isolated debug APK only.' $false
+    Reject 'isolated DEV app refuses release' $isolatedDev ':app:preReleaseBuild' 'Isolated DEV app profile requires an offline isolated debug APK only.' $false
+    Reject 'Play refuses isolated DEV app' ($dev+@('DRIVEIT_ISOLATED_DEV_APP=true')) ':app:preReleaseBuild' 'Play release and isolated Android test configurations cannot be combined'
 }finally{
     Pop-Location
     foreach($name in $names){

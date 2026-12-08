@@ -7,6 +7,8 @@ import 'permissions_onboarding_page.dart';
 import 'profile_onboarding_page.dart';
 import 'ready_onboarding_page.dart';
 import 'welcome_onboarding_page.dart';
+import '../models/legal_document_catalog.dart';
+import '../services/onboarding_permission_service.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -15,12 +17,18 @@ class OnboardingScreen extends StatefulWidget {
     this.profileReadyLoader,
     this.onEnterApp,
     this.loadLocalProfile = true,
+    this.legalTestMode = false,
+    this.legalCatalogLoader,
+    this.permissionService = const OnboardingPermissionService(),
   });
 
   final Future<void> Function()? installCompletionWriter;
   final Future<bool> Function()? profileReadyLoader;
   final VoidCallback? onEnterApp;
   final bool loadLocalProfile;
+  final bool legalTestMode;
+  final LegalDocumentCatalogLoader? legalCatalogLoader;
+  final OnboardingPermissionGateway permissionService;
 
   static const previewRoute = '/onboarding-preview';
 
@@ -94,8 +102,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               WelcomeOnboardingPage(onContinue: _showNextPage),
               FeaturesOnboardingPage(onContinue: _showNextPage),
-              PermissionsOnboardingPage(onContinue: _showNextPage),
-              LegalSafetyOnboardingPage(onContinue: _showNextPage),
+              PermissionsOnboardingPage(
+                onContinue: _showNextPage,
+                permissionService: widget.permissionService,
+              ),
+              LegalSafetyOnboardingPage(
+                onContinue: _showNextPage,
+                testMode: widget.legalTestMode,
+                catalogLoader: widget.legalCatalogLoader,
+              ),
               ProfileOnboardingPage(
                 onContinue: _showNextPage,
                 loadLocalProfile: widget.loadLocalProfile,

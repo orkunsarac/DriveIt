@@ -12,6 +12,8 @@ class InstallOnboardingStore {
   static const _legacyProfileBoxName = 'profile';
   static const _completedKey = 'onboarding_completed';
   static const _legacyCompletedKey = 'onboarding_completed';
+  static const _isolatedDevCompletedKey =
+      'isolated_dev_onboarding_completed_v1';
 
   final Box<dynamic> _appPreferences;
   final Box<dynamic> _legacyProfile;
@@ -36,6 +38,19 @@ class InstallOnboardingStore {
   bool get isCompleted =>
       _appPreferences.get(_completedKey) == true ||
       _legacyProfile.get(_legacyCompletedKey) == true;
+
+  /// Test-only completion is kept separate from the real legal onboarding bit.
+  bool get isIsolatedDevCompleted =>
+      _appPreferences.get(_isolatedDevCompletedKey) == true;
+
+  Future<void> markIsolatedDevCompleted({DateTime? completedAt}) async {
+    await _appPreferences.putAll(<String, dynamic>{
+      _isolatedDevCompletedKey: true,
+      'isolated_dev_onboarding_completed_at_v1': (completedAt ?? DateTime.now())
+          .toUtc()
+          .toIso8601String(),
+    });
+  }
 
   Future<void> markCompleted({DateTime? completedAt}) async {
     await _appPreferences.putAll(<String, dynamic>{

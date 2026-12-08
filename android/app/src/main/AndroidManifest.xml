@@ -30,6 +30,9 @@
             android:name="driveit.local_owner_runtime"
             android:value="${driveItLocalOwnerRuntime}" />
         <meta-data
+            android:name="driveit.isolated_dev_profile"
+            android:value="${driveItIsolatedDevProfile}" />
+        <meta-data
             android:name="driveit.release_profile"
             android:value="${driveItReleaseProfile}" />
 

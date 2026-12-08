@@ -44,6 +44,8 @@ val driveItIsolatedTest =
         "DRIVEIT_ISOLATED_ANDROID_TEST=true" in decodedDartDefines
 val driveItMapsAcceptance =
     "DRIVEIT_ISOLATED_MAPS_ACCEPTANCE=true" in decodedDartDefines
+val driveItIsolatedDevApp =
+    "DRIVEIT_ISOLATED_DEV_APP=true" in decodedDartDefines
 val driveItLocalOwnerActivation =
     providers.gradleProperty("driveItLocalOwnerActivation").orNull == "true" ||
         "DRIVEIT_LOCAL_OWNER_ACTIVATION=true" in decodedDartDefines
@@ -78,6 +80,7 @@ val playEnabledFeatures = listOf(
     "DRIVEIT_ACCOUNT_DELETE_ENABLED",
     "DRIVEIT_GROUP_DRIVE_ENABLED",
     "DRIVEIT_MANUAL_DEV_ACCEPTANCE",
+    "DRIVEIT_ISOLATED_DEV_APP",
 ).filter { name -> decodedDartDefines.any { it == "$name=true" } }
 val playSupabaseConfig = decodedDartDefines.filter {
     it.startsWith("SUPABASE_URL=") || it.startsWith("SUPABASE_PUBLISHABLE_KEY=")
@@ -110,6 +113,28 @@ if (driveItManualDevAcceptance && !driveItIsolatedTest) {
 }
 if (driveItManualDevAcceptance && driveItPlayRelease) {
     throw GradleException("Manual DEV acceptance cannot be built as a Play release.")
+}
+if (driveItIsolatedDevApp &&
+    (!driveItIsolatedTest || driveItPlayRelease || closedBeta ||
+        decodedDartDefines.any {
+            it.startsWith("SUPABASE_URL=") ||
+                it.startsWith("SUPABASE_PUBLISHABLE_KEY=")
+        } ||
+        listOf(
+            "DRIVEIT_LOCAL_OWNER_ACTIVATION=true",
+            "DRIVEIT_ACCOUNT_SYNC_ENABLED=true",
+            "DRIVEIT_ACCOUNT_DELETE_ENABLED=true",
+            "DRIVEIT_ACCOUNT_DELETION_ENABLED=true",
+            "DRIVEIT_GROUP_DRIVE_ENABLED=true",
+            "DRIVEIT_MANUAL_DEV_ACCEPTANCE=true",
+        ).any { it in decodedDartDefines } ||
+        gradle.startParameter.taskNames.none { it.contains("Debug", ignoreCase = true) })) {
+    throw GradleException(
+        "Isolated DEV app profile requires an offline isolated debug APK only.",
+    )
+}
+if (driveItIsolatedDevApp && driveItMapsAcceptance) {
+    throw GradleException("Isolated DEV app and Maps acceptance profiles cannot be combined.")
 }
 if (driveItPlayRelease && driveItLocalOwnerActivation) {
     throw GradleException("Play release cannot enable the unverified local production owner runtime.")
@@ -264,6 +289,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["driveItIsolatedOwnerRuntime"] = "false"
+        manifestPlaceholders["driveItIsolatedDevProfile"] = "false"
         manifestPlaceholders["driveItReleaseProfile"] = if (closedBeta) "PLAY_CLOSED_BETA" else "NONE"
         manifestPlaceholders["driveItMapsApiKey"] = mapsKey
         manifestPlaceholders["driveItLocalOwnerRuntime"] =
@@ -289,6 +315,8 @@ android {
             if (driveItIsolatedTest) {
                 applicationIdSuffix = ".isolated_test"
                 manifestPlaceholders["driveItIsolatedOwnerRuntime"] = "true"
+                manifestPlaceholders["driveItIsolatedDevProfile"] =
+                    if (driveItIsolatedDevApp) "true" else "false"
             }
         }
         release {

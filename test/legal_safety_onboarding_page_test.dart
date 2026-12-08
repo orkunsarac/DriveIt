@@ -2,6 +2,7 @@ import 'package:driveit_project/features/onboarding/models/legal_document_catalo
 import 'package:driveit_project/features/onboarding/screens/legal_safety_onboarding_page.dart';
 import 'package:driveit_project/features/onboarding/screens/profile_onboarding_page.dart';
 import 'package:driveit_project/features/onboarding/widgets/onboarding_primary_button.dart';
+import 'package:driveit_project/features/dev_acceptance/isolated_dev_legal_fixture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,6 +23,7 @@ Future<void> pumpPage(
   LegalDocumentCatalogLoader? catalogLoader,
   Size size = const Size(430, 900),
   double textScale = 1,
+  bool testMode = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -39,6 +41,7 @@ Future<void> pumpPage(
         body: LegalSafetyOnboardingPage(
           onContinue: () => onContinued(true),
           catalogLoader: catalogLoader,
+          testMode: testMode,
         ),
       ),
     ),
@@ -78,6 +81,49 @@ void main() {
     await tester.pump();
 
     expect(continued, isFalse);
+  });
+
+  testWidgets('isolated test fixture advances without legal acceptance', (
+    tester,
+  ) async {
+    var continued = false;
+    await pumpPage(
+      tester,
+      onContinued: (_) => continued = true,
+      testMode: true,
+      catalogLoader: () async => isolatedDevLegalFixture(),
+    );
+
+    expect(
+      find.byKey(const ValueKey('isolated_legal_test_notice')),
+      findsOneWidget,
+    );
+    expect(find.text('Test İçeriğini İnceledim, Devam Et'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('checkbox_Test amaçlı KVKK ekranı')),
+      findsNothing,
+    );
+
+    for (final title in [
+      'Test amaçlı KVKK ekranı',
+      'Test amaçlı gizlilik ekranı',
+      'Test amaçlı kullanım koşulları ekranı',
+    ]) {
+      await tester.tap(find.byKey(ValueKey('open_$title')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SENTETİK GELİŞTİRME TESTİ'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('close_legal_document')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const ValueKey('open_security_warning')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anladım'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test İçeriğini İnceledim, Devam Et'));
+    await tester.pump();
+
+    expect(continued, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('approved versioned documents can pass the UI gate', (

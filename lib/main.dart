@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'models/drive_session.dart';
 import 'features/my_world/persistence/my_world_hive.dart';
@@ -44,6 +45,9 @@ import 'services/install_onboarding_store.dart';
 import 'services/account_deletion_runtime.dart';
 import 'config/play_release_profile.dart';
 import 'features/dev_acceptance/isolated_maps_acceptance_screen.dart';
+import 'features/dev_acceptance/isolated_dev_profile_policy.dart';
+import 'features/dev_acceptance/isolated_dev_sample_data.dart';
+import 'features/dev_acceptance/isolated_dev_legal_fixture.dart';
 
 void main() async {
   await startDriveIt();
@@ -61,15 +65,38 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
   Future<void> Function()? legacyBootstrap,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
-  const mapsAcceptance =
-      bool.fromEnvironment('DRIVEIT_ISOLATED_MAPS_ACCEPTANCE');
+  const mapsAcceptance = bool.fromEnvironment(
+    'DRIVEIT_ISOLATED_MAPS_ACCEPTANCE',
+  );
+  if (IsolatedDevProfilePolicy.enabled) {
+    final package = await PackageInfo.fromPlatform();
+    final permitted = IsolatedDevProfilePolicy.permits(
+      testProfileEnabled: IsolatedDevProfilePolicy.enabled,
+      isolatedAndroidTest: IsolatedDevProfilePolicy.isolatedAndroidTest,
+      android: Platform.isAndroid,
+      debug: IsolatedDevProfilePolicy.currentBuildIsDebug,
+      playRelease: PlayReleaseProfile.selected,
+      applicationId: package.packageName,
+      supabaseUrl: SupabaseConfig.url,
+      supabasePublishableKey: SupabaseConfig.publishableKey,
+      mapsAcceptance: mapsAcceptance,
+    );
+    final nativePermitted = await const MethodChannel(
+      'driveit/device_archive_security',
+    ).invokeMethod<bool>('isIsolatedDevProfileAllowed');
+    if (!permitted || nativePermitted != true) {
+      throw StateError('Isolated DEV app profile guard rejected this build');
+    }
+  }
   if (mapsAcceptance) {
     if (!Platform.isAndroid ||
         !PlayReleaseProfile.isolated ||
         PlayReleaseProfile.selected ||
         gate.enabled ||
         controlled != null) {
-      throw StateError('Maps acceptance is restricted to isolated Android builds');
+      throw StateError(
+        'Maps acceptance is restricted to isolated Android builds',
+      );
     }
     runApp(const DriveItApp(initialScreen: IsolatedMapsAcceptanceScreen()));
     return null;
@@ -93,7 +120,8 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
     }
     await ForegroundService.init();
   }
-  if (controlled == null) await AccountDeletionRuntime.recoverLocalErasureAtStartup();
+  if (controlled == null && !IsolatedDevProfilePolicy.enabled)
+    await AccountDeletionRuntime.recoverLocalErasureAtStartup();
   if (!gate.enabled) {
     return LocalOwnershipBootstrap.run(
       gate: gate,
@@ -344,6 +372,14 @@ Future<void> _legacyBootstrap() async {
   await PlanetSegmentOutbox.open(Hive);
   await HiveMyWorldSettingsStore.openBox(Hive);
 
+  final isolatedDevProfile = IsolatedDevProfilePolicy.enabled;
+  final onboardingStore = await InstallOnboardingStore.open();
+  if (isolatedDevProfile) {
+    await IsolatedDevSampleData.seedIfEmpty(
+      Hive.box<dynamic>('app_preferences'),
+    );
+  }
+
   // Apply World rule/index migrations before the first screen can read the
   // active snapshot. The operation is local and reuses stored validated roads;
   // it never triggers a Mapbox request.
@@ -354,10 +390,13 @@ Future<void> _legacyBootstrap() async {
   await ForegroundService.init();
   final recovery = await ForegroundService.isDriveActive();
   await ProfileStorageService.open();
-  final onboardingStore = await InstallOnboardingStore.open();
   await SupabaseBootstrap.initializeIfConfigured();
-  SupabaseAccountService.instance.startIdentitySync();
-  final onboardingCompleted = onboardingStore.isCompleted;
+  if (!isolatedDevProfile) {
+    SupabaseAccountService.instance.startIdentitySync();
+  }
+  final onboardingCompleted = isolatedDevProfile
+      ? onboardingStore.isIsolatedDevCompleted
+      : onboardingStore.isCompleted;
   runApp(
     DriveItApp(
       recoveryStatus: recovery,
@@ -366,7 +405,26 @@ Future<void> _legacyBootstrap() async {
               installationOnboardingCompleted:
                   onboardingCompleted && recovery.canStartNewDrive,
             )
-          : const OnboardingScreen(),
+          : OnboardingScreen(
+              legalTestMode: isolatedDevProfile,
+              legalCatalogLoader: isolatedDevProfile
+                  ? () async => isolatedDevLegalFixture()
+                  : null,
+              installCompletionWriter: isolatedDevProfile
+                  ? onboardingStore.markIsolatedDevCompleted
+                  : null,
+              onEnterApp: isolatedDevProfile
+                  ? () => runApp(
+                      DriveItApp(
+                        recoveryStatus: recovery,
+                        installationOnboardingCompleted: true,
+                        initialScreen: const HomeScreen(
+                          installationOnboardingCompleted: true,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
     ),
   );
   // Do not block app startup; pending World jobs are durable and retryable.

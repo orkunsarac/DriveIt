@@ -76,6 +76,7 @@ class _MapScreenState extends State<MapScreen> {
   int _lastGpsSequence = 0;
   bool _syncBusy = false;
   bool _stopping = false;
+  bool _allowPopOnce = false;
   bool _finishRequested = false;
   DriveSession? _pendingDrive;
   DriveSession? _verifiedDrive;
@@ -983,8 +984,28 @@ class _MapScreenState extends State<MapScreen> {
         ),
       );
     }
-    return WillPopScope(
-      onWillPop: _handleBack,
+    return PopScope<void>(
+      canPop: _allowPopOnce || (!isDriving && !isCountingDown && !_stopping),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          if (_allowPopOnce && mounted) {
+            setState(() => _allowPopOnce = false);
+          }
+          return;
+        }
+        final navigator = Navigator.of(context);
+        _handleBack().then((allowed) {
+          if (!allowed || !mounted || !navigator.mounted) return;
+          setState(() => _allowPopOnce = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted || !navigator.mounted) return;
+            await navigator.maybePop();
+            if (mounted && _allowPopOnce) {
+              setState(() => _allowPopOnce = false);
+            }
+          });
+        });
+      },
       child: Scaffold(
         backgroundColor: const Color(0xff071225),
         body: Stack(
@@ -1211,7 +1232,7 @@ class _MapScreenState extends State<MapScreen> {
         Row(
           children: [
             _stat(
-              '${currentSpeed.toStringAsFixed(0)}',
+              currentSpeed.toStringAsFixed(0),
               'KM/SA',
               const Color(0xff50e4cb),
             ),

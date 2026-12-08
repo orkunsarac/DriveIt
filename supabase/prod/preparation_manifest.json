@@ -3,9 +3,9 @@
   "deploymentReady": false,
   "groupDriveDefault": "FALSE",
   "blockers": [
-    "PROD Auth signup is enabled by default; closing signup and correcting redirect/SMTP require an explicitly approved configuration step.",
-    "Real PROD migration and Edge deployment are not authorized; offline preparation never applies them.",
-    "Account deletion orchestration, Planet retention policy and two-device acceptance remain beta release gates."
+    "PROD signup is currently closed; changing Site URL, redirect allowlist, SMTP or signup requires an explicit scoped approval and real delivery acceptance.",
+    "The verified PROD already has 52 migrations and 10 active Edge Functions; no redeployment is required by this preparation package.",
+    "Release Auth/owner/sync activation, account deletion operations, Planet retention policy and two-device acceptance remain beta release gates."
   ],
   "functions": [
     "process-world-publish",
@@ -238,7 +238,7 @@
     {
       "kind": "source",
       "path": "supabase/phase8-dev/supabase/functions/_shared/common.ts",
-      "sha256": "C4A65AA1EF186B3A463D759D19B880A47E5FE49E4DAD75F185B73EE0CF1225AF"
+      "sha256": "091DAD2116DC5F80905920218A14D16379298A839D2ED5604DBD457179866DCB"
     },
     {
       "kind": "source",
@@ -293,7 +293,7 @@
     {
       "kind": "source",
       "path": "supabase/prod/config.toml",
-      "sha256": "A06B3C5D1816BAE2C924C619B885066D9E5C898B80D413AC0F5C99B98D00BA7C"
+      "sha256": "E24FB990F70B018BD6CBD918D571E8975E67C3F961FA193C0A9D513A0FD33FEB"
     },
     {
       "kind": "source",
@@ -308,17 +308,32 @@
     {
       "kind": "source",
       "path": "supabase/prod/upgrade_manifest.json",
-      "sha256": "E791E4EB0FDD45BF4A12C4C78C2E907F331F1769063F49AF50C1F2E28BAE2E77"
+      "sha256": "462E7AC3F9A41A548C3875E795C2CEBAF8A730B74464069B2FE4BE73876CE575"
     },
     {
       "kind": "source",
       "path": "tool/build_prod_upgrade.ts",
-      "sha256": "E661DADEF5A5943E30F9119286A19A680FFFD34110A95409BC282394600BF104"
+      "sha256": "850A796CA3910E1497506ED43A2533F140C3F927CBC74BEE4067D1ABDF3AB34B"
     },
     {
       "kind": "source",
       "path": "supabase/prod/correction_manifest.json",
-      "sha256": "42B4FB45AB717DD37815E429554396BAA4105909733D95EDF7D1E883F7114720"
+      "sha256": "1C537B401A09265EC28736458FD280535FEE062259AFD003D1077CE92FF115B4"
+    },
+    {
+      "kind": "source",
+      "path": "tool/prod_p0_target.ts",
+      "sha256": "9511D5F97CECFFC980AE3806CDE3C266D2DA6D6A5415703BBC2F83C3E584643D"
+    },
+    {
+      "kind": "source",
+      "path": "supabase/prod/target.json",
+      "sha256": "F7CCBA952CBE1F7608E34E6EB13D992135AAB05A856BC1B1407DA054929271CD"
+    },
+    {
+      "kind": "source",
+      "path": "supabase/prod/email_plan.json",
+      "sha256": "9F5276912C4549EE62309F64D07EE40CC006E4215D962DA7F62883C766A1EA80"
     }
   ],
   "canonicalSchemaVerified": true,

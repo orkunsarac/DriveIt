@@ -119,6 +119,9 @@ class _SourceGateway implements WorldPublishSourceGateway {
 }
 
 class _PublishGateway implements WorldPublishGateway {
+  @override
+  Future<String?> readPublicationUsername() async => null;
+
   _PublishGateway(this.events);
   final List<String> events;
   bool available = true;

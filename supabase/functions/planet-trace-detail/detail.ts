@@ -9,7 +9,6 @@ export type Context = {
   generation: string;
   trace_id: string;
   ownership_distance_meters: number;
-  display_name: string | null;
   username: string | null;
   publish: PublishSourceMetadata & {
     user_id: string;
@@ -162,7 +161,6 @@ export async function readDetail(
     ok: true,
     trace_id: id,
     generation: current.generation,
-    display_name: current.display_name,
     username: current.username,
     ownership_distance_meters: current.ownership_distance_meters,
     ...summary,

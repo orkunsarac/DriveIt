@@ -8,6 +8,149 @@ import 'package:driveit_project/services/owner_drive_sync_client.dart';
 import 'package:driveit_project/services/owner_sync_canonical_json.dart';
 
 void main() {
+  test(
+    'masked denial needs exact positive binding, different owner and missing control',
+    () {
+      const hidden = StorageException(
+        '{"statusCode":"404","error":"not_found","message":"Object not found"}',
+        statusCode: '400',
+      );
+      bool verify({
+        bool proof = true,
+        String owner = 'a',
+        String requester = 'b',
+        String requested = 'a/intent/envelope.json',
+        StorageException missing = hidden,
+      }) => ManualDevSessionChecks.maskedIsolationVerified(
+        existingResponse: hidden,
+        missingResponse: missing,
+        officialDownloadVerified: proof,
+        verifiedOwner: owner,
+        requestingOwner: requester,
+        verifiedPath: 'a/intent/envelope.json',
+        requestedPath: requested,
+        missingPath: 'a/missing/envelope.json',
+      );
+      expect(verify(), isTrue);
+      expect(verify(proof: false), isFalse);
+      expect(verify(requester: 'a'), isFalse);
+      expect(verify(owner: 'c'), isFalse);
+      expect(verify(requested: 'a/other/envelope.json'), isFalse);
+      expect(
+        verify(
+          missing: const StorageException('Bad request', statusCode: '400'),
+        ),
+        isFalse,
+      );
+      expect(
+        verify(
+          missing: const StorageException('Expired JWT', statusCode: '401'),
+        ),
+        isFalse,
+      );
+    },
+  );
+  test(
+    'real Storage download retains JSON body and diagnosis stays private',
+    () async {
+      const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+      const intent = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+      final path = ManualDevSessionChecks.stagingPath(a, intent);
+      for (final fixture in [
+        (
+          body: {
+            'statusCode': '403',
+            'error': 'AccessDenied',
+            'message': 'Access denied',
+          },
+          kind: 'access_denied',
+          pass: true,
+        ),
+        (
+          body: {
+            'statusCode': '404',
+            'error': 'not_found',
+            'message': 'Object not found',
+          },
+          kind: 'object_missing_or_hidden',
+          pass: false,
+        ),
+        (
+          body: {
+            'statusCode': '400',
+            'error': 'InvalidRequest',
+            'message': 'Bad request',
+          },
+          kind: 'request_invalid',
+          pass: false,
+        ),
+        (
+          body: {
+            'statusCode': '401',
+            'error': 'InvalidJWT',
+            'message': 'do-not-echo',
+          },
+          kind: 'auth_invalid',
+          pass: false,
+        ),
+        (
+          body: {'statusCode': '400', 'message': 'private arbitrary response'},
+          kind: 'unclassified',
+          pass: false,
+        ),
+      ]) {
+        final sdk = SupabaseClient(
+          'https://viqngnjfgknpxtoapzcg.supabase.co',
+          'synthetic-public',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          accessToken: () async => 'synthetic-b',
+          httpClient: MockClient((request) async {
+            expect(request.method, 'GET');
+            expect(
+              request.url.path,
+              '/storage/v1/object/phase8-drive-staging/$path',
+            );
+            return http.Response(
+              jsonEncode(fixture.body),
+              400,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        );
+        try {
+          await sdk.storage.from('phase8-drive-staging').download(path);
+          fail('read unexpectedly succeeded');
+        } on StorageException catch (error) {
+          expect(error.error, isNull);
+          expect(error.message, startsWith('{'));
+          final diagnosis = ManualDevSessionChecks.storageDiagnosis(error);
+          expect(diagnosis.kind, fixture.kind);
+          expect(diagnosis.diagnostic, startsWith('http_400_body_'));
+          expect(diagnosis.diagnostic, isNot(contains('do-not-echo')));
+          expect(diagnosis.diagnostic, isNot(contains('private')));
+          expect(
+            ManualDevSessionChecks.storageDenied(
+              error,
+              officialDownloadVerified: true,
+            ),
+            fixture.pass,
+          );
+          expect(
+            ManualDevSessionChecks.storageDenied(
+              error,
+              officialDownloadVerified: false,
+            ),
+            isFalse,
+          );
+        }
+        await sdk.dispose();
+      }
+      expect(
+        () => ManualDevSessionChecks.stagingPath('../a', intent),
+        throwsFormatException,
+      );
+    },
+  );
   test('revoked stored session does not block fresh manual login', () async {
     final paths = <String>[];
     const uid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -152,7 +295,7 @@ void main() {
             denied,
             officialDownloadVerified: true,
           ),
-          isTrue,
+          isFalse,
         );
         expect(
           ManualDevSessionChecks.storageDenied(
@@ -180,7 +323,7 @@ void main() {
           ),
           officialDownloadVerified: true,
         ),
-        isTrue,
+        isFalse,
       );
     },
   );

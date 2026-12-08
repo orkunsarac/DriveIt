@@ -81,7 +81,7 @@ class GpsSessionStore {
       final db = await backend.openDatabase(
         location,
         options: OpenDatabaseOptions(
-          version: 3,
+          version: 4,
           singleInstance: false,
           onConfigure: (db) async {
             final mode = await db.rawQuery('PRAGMA journal_mode=WAL');
@@ -119,10 +119,12 @@ class GpsSessionStore {
             );
             await _createEvents(db);
             await _createLifecycle(db);
+            await _installAccountErasure(db);
           },
           onUpgrade: (db, old, _) async {
             if (old < 2) await _createEvents(db);
             if (old < 3) await _createLifecycle(db);
+            if (old < 4) await _installAccountErasure(db);
           },
         ),
       );
@@ -166,6 +168,44 @@ class GpsSessionStore {
       await db.execute(
         "CREATE TRIGGER maintenance_no_${operation.toLowerCase()} BEFORE $operation ON journal_maintenance BEGIN SELECT RAISE(ABORT,'Maintenance audit is immutable'); END",
       );
+    }
+  }
+
+  static Future<void> _installAccountErasure(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE account_erasure_commits (
+      request_id TEXT PRIMARY KEY NOT NULL, scope_digest TEXT NOT NULL,
+      UNIQUE(request_id,scope_digest))''');
+    await db.execute(
+      '''CREATE TABLE account_erasure_scope (
+      session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id),
+      request_id TEXT NOT NULL, scope_digest TEXT NOT NULL,
+      FOREIGN KEY(request_id,scope_digest) REFERENCES account_erasure_commits(request_id,scope_digest))''',
+    );
+    // Keep the original maintenance predicates byte-for-byte. Extend only the
+    // DELETE guards, atomically in the schema upgrade transaction.
+    for (final name in [
+      'points_no_delete',
+      'events_no_delete',
+      'maintenance_no_delete',
+    ]) {
+      final row = (await db.query(
+        'sqlite_master',
+        columns: ['sql'],
+        where: 'type=? AND name=?',
+        whereArgs: ['trigger', name],
+      )).single;
+      final definition = row['sql'] as String;
+      const abort = ' BEGIN SELECT RAISE(ABORT,';
+      if (!definition.contains(abort)) {
+        throw StateError('Unknown journal guard');
+      }
+      final condition = definition.contains(' WHEN ') ? ' AND' : ' WHEN';
+      final extended = definition.replaceFirst(
+        abort,
+        '$condition NOT EXISTS(SELECT 1 FROM account_erasure_scope e WHERE e.session_id=OLD.session_id)$abort',
+      );
+      await db.execute('DROP TRIGGER $name');
+      await db.execute(extended);
     }
   }
 
@@ -447,8 +487,11 @@ class GpsSessionStore {
             (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
           ).join();
       if (sessionId.isEmpty ||
-          (await tx.query('sessions', where: 'id=?', whereArgs: [sessionId]))
-              .isNotEmpty) {
+          (await tx.query(
+            'sessions',
+            where: 'id=?',
+            whereArgs: [sessionId],
+          )).isNotEmpty) {
         throw GpsFailure(GpsErrorCode.recovery);
       }
       final now = DateTime.now();

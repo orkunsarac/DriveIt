@@ -121,7 +121,7 @@ class GpsOwnershipStore {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         singleInstance: false,
         onConfigure: (db) async {
           final mode = await db.rawQuery('PRAGMA journal_mode=WAL');
@@ -189,6 +189,7 @@ class GpsOwnershipStore {
           OR OLD.state='verified'
           BEGIN SELECT RAISE(ABORT,'Transfer destination is immutable'); END''',
           );
+          await _installCleanup(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -241,10 +242,84 @@ class GpsOwnershipStore {
               BEGIN SELECT RAISE(ABORT,'Ownership is immutable'); END''',
             );
           }
+          if (oldVersion < 4) await _installCleanup(db);
         },
       ),
     );
     return GpsOwnershipStore(db);
+  }
+
+  static Future<void> _installCleanup(DatabaseExecutor db) async {
+    await db.execute(
+      '''CREATE TABLE account_cleanup_jobs (
+      owner TEXT PRIMARY KEY NOT NULL, target_store TEXT UNIQUE NOT NULL, request_id TEXT UNIQUE NOT NULL,
+      receipt_digest TEXT, journal_id TEXT NOT NULL,
+      phase TEXT NOT NULL CHECK(phase IN ('planning','sealed','gps','owners','legacy','hive','done')))''',
+    );
+    await db.execute('''CREATE TABLE account_cleanup_sessions (
+      request_id TEXT NOT NULL, reservation_id TEXT NOT NULL,
+      journal_id TEXT NOT NULL, session_id TEXT NOT NULL,
+      PRIMARY KEY(request_id,session_id))''');
+    await db.execute('''CREATE TABLE account_cleanup_claims (
+      request_id TEXT NOT NULL, namespace TEXT NOT NULL, operation_id TEXT NOT NULL,
+      PRIMARY KEY(request_id,namespace))''');
+    for (final table in [
+      'account_cleanup_sessions',
+      'account_cleanup_claims',
+    ]) {
+      await db.execute('''CREATE TRIGGER ${table}_insert BEFORE INSERT ON $table
+        WHEN NOT EXISTS(SELECT 1 FROM account_cleanup_jobs WHERE request_id=NEW.request_id AND phase='planning')
+        BEGIN SELECT RAISE(ABORT,'Erasure scope sealed'); END''');
+      await db.execute('''CREATE TRIGGER ${table}_update BEFORE UPDATE ON $table
+        BEGIN SELECT RAISE(ABORT,'Erasure scope immutable'); END''');
+      await db.execute('''CREATE TRIGGER ${table}_delete BEFORE DELETE ON $table
+        WHEN NOT EXISTS(SELECT 1 FROM account_cleanup_jobs WHERE request_id=OLD.request_id AND phase='hive')
+        BEGIN SELECT RAISE(ABORT,'Erasure scope retained'); END''');
+    }
+    await db.execute(
+      '''CREATE TRIGGER cleanup_phase_guard BEFORE UPDATE ON account_cleanup_jobs
+      WHEN NEW.owner<>OLD.owner OR NEW.target_store<>OLD.target_store OR NEW.request_id<>OLD.request_id OR NEW.journal_id<>OLD.journal_id OR
+        (NEW.receipt_digest IS NOT OLD.receipt_digest AND NOT (NEW.phase='done' AND NEW.receipt_digest IS NULL)) OR
+        NOT ((OLD.phase='planning' AND NEW.phase='sealed') OR (OLD.phase='sealed' AND NEW.phase='gps')
+          OR (OLD.phase='gps' AND NEW.phase='owners') OR (OLD.phase='owners' AND NEW.phase='legacy')
+          OR (OLD.phase='legacy' AND NEW.phase='hive') OR (OLD.phase='hive' AND NEW.phase='done'))
+      BEGIN SELECT RAISE(ABORT,'Invalid cleanup transition'); END''',
+    );
+    await db.execute(
+      '''CREATE TRIGGER cleanup_job_retained BEFORE DELETE ON account_cleanup_jobs
+      BEGIN SELECT RAISE(ABORT,'Account erasure fence retained'); END''',
+    );
+    await db.execute(
+      '''CREATE TRIGGER erased_owner_no_transfer BEFORE INSERT ON transfers
+      WHEN EXISTS(SELECT 1 FROM account_cleanup_jobs WHERE target_store=NEW.target_store)
+      BEGIN SELECT RAISE(ABORT,'Deleted transfer owner'); END''',
+    );
+    for (final action in ['INSERT', 'UPDATE']) {
+      await db.execute(
+        '''CREATE TRIGGER cleanup_session_no_${action.toLowerCase()}
+        BEFORE $action ON ownership WHEN EXISTS(SELECT 1 FROM account_cleanup_sessions s
+          WHERE s.journal_id=NEW.journal_id AND s.session_id IN (NEW.session_id,NEW.planned_session_id))
+        BEGIN SELECT RAISE(ABORT,'Session reserved for erasure'); END''',
+      );
+    }
+    await db.execute(
+      '''CREATE TRIGGER erased_owner_no_reservation BEFORE INSERT ON ownership
+      WHEN EXISTS(SELECT 1 FROM account_cleanup_jobs WHERE owner=NEW.user_id)
+      BEGIN SELECT RAISE(ABORT,'Deleted account'); END''',
+    );
+    for (final table in ['ownership', 'transfers']) {
+      await db.execute('DROP TRIGGER IF EXISTS ${table}_no_delete');
+      final binding = table == 'ownership'
+          ? 'AND s.reservation_id=OLD.reservation_id AND j.owner=OLD.user_id'
+          : 'AND EXISTS(SELECT 1 FROM ownership o WHERE o.reservation_id=s.reservation_id AND o.target_store=OLD.target_store)';
+      await db.execute(
+        '''CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON $table
+        WHEN NOT EXISTS(SELECT 1 FROM account_cleanup_sessions s
+          JOIN account_cleanup_jobs j ON j.request_id=s.request_id
+          WHERE j.phase='gps' AND s.journal_id=OLD.journal_id AND s.session_id=OLD.session_id $binding)
+        BEGIN SELECT RAISE(ABORT,'Ownership evidence is retained'); END''',
+      );
+    }
   }
 
   Future<GpsOwnershipManifest> prepare(
@@ -331,6 +406,16 @@ class GpsOwnershipStore {
     );
     if (rows.isEmpty) return null;
     if (rows.length != 1) throw StateError('Ownership binding conflict');
+    if (rows.single['user_id'] != null &&
+        (await db.query(
+          'account_cleanup_jobs',
+          columns: ['owner'],
+          where: 'owner=?',
+          whereArgs: [rows.single['user_id']],
+          limit: 1,
+        )).isNotEmpty) {
+      throw StateError('Deleted account cannot resume GPS');
+    }
     return GpsOwnershipManifest(rows.single);
   }
 

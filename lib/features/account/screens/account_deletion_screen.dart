@@ -30,14 +30,20 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
   }
 
   String get _status => switch (widget.controller.state) {
+    AccountDeletionState.idle when !widget.controller.allowServerDeletion =>
+      'Bu sürümde yeni hesap silme talebi başlatılamıyor.',
     AccountDeletionState.idle =>
       'Silme işlemi açık onayın ve mevcut şifrenle başlatılır.',
+    AccountDeletionState.pending when !widget.controller.allowServerDeletion =>
+      'Önceki silme talebinin tamamlandığı henüz doğrulanmadı.',
     AccountDeletionState.pending =>
       'Silme işlemi sürüyor. Henüz tamamlanmadı; güvenle devam edebilirsin.',
     AccountDeletionState.blockedPlanet =>
       'Gezegen yayınlarının ortak yol bağımlılıkları nedeniyle talebin inceleme bekliyor. Hesap silme tamamlanmadı.',
     AccountDeletionState.completed =>
-      'Hesabın ve silinebilir sunucu verilerin silindi. Cihazdaki sürüş kayıtlarına dokunulmadı.',
+      'Hesabın silindi. Bu cihazda hesabına ait olduğu doğrulanan kayıtlar temizlendi.',
+    AccountDeletionState.localCleanupPending =>
+      'Hesabın sunucuda silindi. Bu cihazdaki hesap verilerinin temizliği bekliyor.',
     AccountDeletionState.busy =>
       'Talebin başka bir işlemde yürütülüyor. Biraz sonra tekrar kontrol edebilirsin.',
     AccountDeletionState.failed =>
@@ -56,12 +62,14 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Cihazdaki sürüş kayıtların silinmez. Hesaptan çıkıldığında bu hesabın yerel alanı görünmez; bu işlem yerel arşiv aktarımı yapmaz. Aktif sürüşünü önce bitirmelisin.',
+          'Sunucu silmeyi doğruladıktan sonra bu cihazda hesabına ait olduğu doğrulanan sürüşler silme kapsamına girer. Aktif sürüşünü önce bitirmelisin.',
         ),
         const SizedBox(height: 16),
         Text(_status, key: const ValueKey('account_deletion_status')),
         if (widget.controller.busy) const LinearProgressIndicator(),
-        if (widget.controller.state != AccountDeletionState.completed) ...[
+        if (widget.controller.allowServerDeletion &&
+            widget.controller.state != AccountDeletionState.completed &&
+            widget.controller.state != AccountDeletionState.localCleanupPending) ...[
           TextField(
             controller: _password,
             obscureText: true,

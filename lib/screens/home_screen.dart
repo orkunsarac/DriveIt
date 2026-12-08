@@ -776,7 +776,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           _lastMetric(
                             Icons.alt_route,
-                            '${(drive.distance / 1000).toStringAsFixed(1)}',
+                            (drive.distance / 1000).toStringAsFixed(1),
                             'Toplam Mesafe',
                             blue,
                           ),

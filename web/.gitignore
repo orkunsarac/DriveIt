@@ -1,6 +1,8 @@
 node_modules/
 dist/
+dist-legal-review/
 .env
 .env.*
 !.env.example
 *.tsbuildinfo
+driveit-web-direct-upload.zip

@@ -3,6 +3,7 @@
 // ignore_for_file: implementation_imports
 import 'dart:convert';
 import 'local_source_writer_fence.dart';
+import 'legacy_asset_transfer.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
@@ -100,6 +101,11 @@ class OwnerScopedLocalStore {
     final requestedRoot = Directory(root);
     await requestedRoot.create(recursive: true);
     final canonicalRoot = await requestedRoot.resolveSymbolicLinks();
+    if (await Directory(
+      '$canonicalRoot/owner_stores_v1/$name.account-deleted',
+    ).exists()) {
+      throw StateError('Account storage is closed');
+    }
     final directory = await _createOwnerDirectory(canonicalRoot, name);
     final hadData = directory.listSync().any(
       (f) => f.path.endsWith('.hive') && !f.path.endsWith('$_manifestBox.hive'),
@@ -161,8 +167,101 @@ class OwnerScopedLocalStore {
   }
 
   void requireOwner(GpsOwner context) {
+    if (Directory('$path.account-deleted').existsSync()) {
+      throw StateError('Account storage is closed');
+    }
     if (context.targetStore != scope) {
       throw StateError('Owner context mismatch');
+    }
+  }
+
+  /// Called only while owner repositories are quiescent, before app startup.
+  /// Rename after validating the original marker; a restart can then finish
+  /// removing the quarantined directory even if its marker is already gone.
+  static Future<void> sealDeletedAccount(Directory root, GpsOwner owner) async {
+    if (owner.kind != GpsOwnerKind.account) {
+      throw StateError('Account required');
+    }
+    final base = await root.resolveSymbolicLinks();
+    final digest = sha256.convert(utf8.encode(owner.targetStore));
+    final fence = Directory('$base/owner_stores_v1/$digest.account-deleted');
+    await OwnerAssetTransfer.noLinks(fence.path, trustedRoot: base);
+    await fence.create(recursive: true);
+  }
+
+  static Future<void> eraseAccountDirectory({
+    required Directory root,
+    required GpsOwner owner,
+    required String request,
+  }) async {
+    if (owner.kind != GpsOwnerKind.account ||
+        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(request)) {
+      throw StateError('Invalid erasure identity');
+    }
+    final canonical = await root.resolveSymbolicLinks();
+    final name = sha256.convert(utf8.encode(owner.targetStore)).toString();
+    final parent = Directory('$canonical/owner_stores_v1');
+    await OwnerAssetTransfer.noLinks(parent.path, trustedRoot: canonical);
+    await parent.create(recursive: true);
+    final directory = Directory('${parent.path}/$name');
+    final fence = Directory('${directory.path}.account-deleted');
+    final quarantine = Directory('${parent.path}/.erasing-$request');
+    for (final path in [directory.path, fence.path, quarantine.path]) {
+      await OwnerAssetTransfer.noLinks(path, trustedRoot: canonical);
+    }
+    await fence.create();
+    Future<void> verifyMarker(Directory candidate) async {
+      final path = '${candidate.path}/$_manifestBox.hive';
+      await OwnerAssetTransfer.noLinks(path, trustedRoot: canonical);
+      if (!await File(path).exists()) {
+        throw StateError('Unproven owner directory');
+      }
+      final hive = HiveImpl()..init(candidate.path);
+      try {
+        final marker = await hive.openBox<dynamic>(_manifestBox);
+        final identity = marker.get('identity');
+        if (identity is! Map ||
+            identity['version'] != 1 ||
+            identity['scope'] != owner.targetStore) {
+          throw StateError('Owner directory identity mismatch');
+        }
+      } finally {
+        await hive.close();
+      }
+    }
+
+    for (final candidate in [directory, quarantine]) {
+      final type = await FileSystemEntity.type(
+        candidate.path,
+        followLinks: false,
+      );
+      if (type != FileSystemEntityType.directory &&
+          type != FileSystemEntityType.notFound) {
+        throw StateError('Unexpected owner storage type');
+      }
+    }
+    if (await directory.exists()) {
+      if (await quarantine.exists()) {
+        throw StateError('Conflicting owner directories');
+      }
+      if (!await directory.list().isEmpty) await verifyMarker(directory);
+      await directory.rename(quarantine.path);
+    }
+    if (await quarantine.exists()) {
+      if (!await quarantine.list().isEmpty) {
+        await verifyMarker(quarantine);
+        final marker = File('${quarantine.path}/$_manifestBox.hive');
+        await for (final item in quarantine.list(followLinks: false)) {
+          if (item.uri.pathSegments.last != '$_manifestBox.hive') {
+            await item.delete(recursive: item is Directory);
+          }
+        }
+        await marker.delete();
+      }
+      await quarantine.delete();
+    }
+    if (await directory.exists() || await quarantine.exists()) {
+      throw StateError('Owner files remain');
     }
   }
 

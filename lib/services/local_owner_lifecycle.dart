@@ -1795,6 +1795,25 @@ class LocalOwnerLifecycle extends ChangeNotifier {
     await settled;
   }
 
+  /// A confirmed server deletion may finish inside authorizeIdentityChange's
+  /// existing ticket or be resumed later, after Auth has revoked that account.
+  Future<void> withDeletedOwnerClosed(String uid, Future<void> Function() action) {
+    Future<void> closeAndRun() async {
+      if (_closed || await driveInProgress()) throw StateError('GPS producer is busy');
+      final old = _store;
+      if (old != null && old.owner.userId == uid) {
+        _invalidate(LocalOwnerState.preparing);
+        await Future.wait(_writes.toList());
+        await old.close();
+        _store = null;
+      }
+      await action();
+    }
+    final ticket = Zone.current[_operationZoneKey];
+    if (ticket is _OwnerOperationTicket && ticket.active) return closeAndRun();
+    return _exclusive(closeAndRun);
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

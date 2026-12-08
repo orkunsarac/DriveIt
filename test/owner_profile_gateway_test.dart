@@ -21,7 +21,7 @@ void main() {
     final release = Completer<void>();
     final headers = <String?>[];
     final auth = SupabaseClient(
-      'https://arwnbogcswisfesayosy.supabase.co',
+      'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       'public',
       httpClient: MockClient(
         (request) async => http.Response(
@@ -65,9 +65,10 @@ void main() {
     });
     final gateway = OwnerProfileGateway(
       authClient: auth,
-      url: 'https://arwnbogcswisfesayosy.supabase.co',
+      url: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       publicKey: 'sb_publishable_synthetic',
       applicationId: 'com.osaracx.driveit',
+      approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
       approvedOwner: () => owner,
       approvedEpoch: () => epoch,
       isLeaseCurrent: (e) => e == epoch,

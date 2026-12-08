@@ -13,7 +13,7 @@ void main() {
     () async {
       const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
       const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-      const url = 'https://arwnbogcswisfesayosy.supabase.co';
+      const url = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
       var selected = a;
       var owner = a;
       var epoch = 1;
@@ -73,6 +73,7 @@ void main() {
         );
       });
       final gateway = OwnerProfileGateway(
+        approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
         authClient: sdk,
         url: url,
         publicKey: 'sb_publishable_synthetic',

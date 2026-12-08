@@ -16,7 +16,7 @@ import 'package:driveit_project/services/owner_drive_sync_client.dart';
 const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const intent = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const url = 'https://arwnbogcswisfesayosy.supabase.co';
+const url = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
@@ -102,6 +102,7 @@ void main() {
         final lease = runtime.lease;
         await lease.put('drive_names', 'retained', 'local');
         final gateway = OwnerProfileGateway(
+          approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
           authClient: sdk,
           url: url,
           publicKey: 'sb_publishable_synthetic',
@@ -118,6 +119,7 @@ void main() {
           uploadGateway: gateway,
         );
         final wrong = OwnerProfileGateway(
+          approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
           authClient: sdk,
           url: 'https://viqngnjfgknpxtoapzcg.supabase.co',
           publicKey: 'sb_publishable_synthetic',

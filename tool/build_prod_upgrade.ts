@@ -1,14 +1,16 @@
+import {assertOfflineTarget,localOnlyFence} from './prod_p0_target.ts';
 // Offline additive release artifact. Never connects to a database.
 import {body,build as buildBase} from './build_prod_transaction.ts';
 export async function buildUpgrade():Promise<string>{
+ assertOfflineTarget(JSON.parse(await Deno.readTextFile('supabase/prod/target.json')));
  await buildBase(); // Validate the original 25 source hashes and exact order.
  const root=JSON.parse(await Deno.readTextFile('supabase/prod/preparation_manifest.json'));
  const upgrade=JSON.parse(await Deno.readTextFile('supabase/prod/upgrade_manifest.json'));
- if(root.deploymentReady!==false||upgrade.deploymentReady!==false||upgrade.projectRef!=='arwnbogcswisfesayosy'||upgrade.groupDriveEnabled!==false)throw Error('Release must remain locked');
+ if(root.deploymentReady!==false||upgrade.deploymentReady!==false||upgrade.projectRef!==null||upgrade.groupDriveEnabled!==false)throw Error('Release must remain locked');
  const base=root.files.filter((f:{kind:string})=>f.kind==='migration').map((f:{path:string})=>f.path.split('/').pop()!.split('_')[0]);
  if(base.length!==25||base.at(-1)!=='202610310001')throw Error('Base history mismatch');
  if(upgrade.files.length!==25)throw Error('Incomplete deletion migration chain');
- let result=`-- Offline upgrade; approved PROD ref arwnbogcswisfesayosy. Destination must be independently verified.\nBEGIN;\nDO $$ BEGIN
+ let result=`-- Offline upgrade; P0 UNBOUND target; local rehearsal only. Destination must be independently verified.\nBEGIN;\n${localOnlyFence}\nDO $$ BEGIN
  IF (SELECT array_agg(version::text ORDER BY version) FROM supabase_migrations.schema_migrations) IS DISTINCT FROM ARRAY[${base.map((v:string)=>`'${v}'`).join(',')}]::text[] THEN RAISE EXCEPTION 'Unexpected base migration history'; END IF;
  IF public.phase8_group_enabled() IS DISTINCT FROM false THEN RAISE EXCEPTION 'Group Drive must remain closed'; END IF;
  IF to_regclass('public.account_deletion_jobs') IS NOT NULL THEN RAISE EXCEPTION 'Deletion schema already exists; reconcile history before retry'; END IF;
@@ -35,7 +37,7 @@ export async function buildRoadCorrection():Promise<string>{
  const base=JSON.parse(await Deno.readTextFile('supabase/prod/preparation_manifest.json')).files.filter((f:{kind:string})=>f.kind==='migration');
  const upgrades=JSON.parse(await Deno.readTextFile('supabase/prod/upgrade_manifest.json')).files;
  const correction=JSON.parse(await Deno.readTextFile('supabase/prod/correction_manifest.json'));
- if(correction.deploymentReady!==false||correction.projectRef!=='arwnbogcswisfesayosy'||correction.files.length!==2)throw Error('Unsafe correction manifest');
+ if(correction.deploymentReady!==false||correction.projectRef!==null||correction.files.length!==2)throw Error('Unsafe correction manifest');
  const paths=['supabase/account-deletion/migrations/202611020001_account_deletion_road_version.sql','supabase/account-deletion/migrations/202611020002_account_deletion_generation_version.sql'];
  let corrections='';
  for(let i=0;i<2;i++){
@@ -48,7 +50,7 @@ export async function buildRoadCorrection():Promise<string>{
   corrections+=body(sql)+`\nINSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES ('${version}',ARRAY[${tag}${sql}${tag}],'${file.path.split('/').pop()!.slice(13,-4)}');\n`;
  }
  const versions=[...base,...upgrades].map((f:{path:string})=>f.path.split('/').pop()!.split('_')[0]);
- return `-- Explicitly approved road-version correction only.\nBEGIN;\nDO $$ BEGIN
+ return `-- Explicitly approved road-version correction only.\nBEGIN;\n${localOnlyFence}\nDO $$ BEGIN
  IF (select array_agg(version::text order by version) from supabase_migrations.schema_migrations) IS DISTINCT FROM ARRAY[${versions.map((v:string)=>`'${v}'`).join(',')}]::text[] THEN RAISE EXCEPTION 'Expected exact 50-migration history'; END IF;
  IF public.phase8_group_enabled() IS DISTINCT FROM false THEN RAISE EXCEPTION 'Group gate must stay FALSE'; END IF;
  END $$;\n${corrections}

@@ -227,8 +227,10 @@ class _PlanetTraceDetailScreenState extends State<PlanetTraceDetailScreen> {
     ),
   );
   List<Widget> _content(PlanetTraceDetail d) {
-    final name = d.displayName?.trim();
-    final label = name == null || name.isEmpty ? 'DriveIt sürücüsü' : name;
+    final username = d.username?.trim();
+    final label = username == null || username.isEmpty
+        ? 'DriveIt sürücüsü'
+        : '@$username';
     final date = d.date.toLocal();
     final duration = Duration(seconds: d.duration);
     return [
@@ -251,11 +253,6 @@ class _PlanetTraceDetailScreenState extends State<PlanetTraceDetailScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (d.username?.isNotEmpty == true)
-                  Text(
-                    '@${d.username}',
-                    style: const TextStyle(color: Color(0xff76b4ff)),
-                  ),
                 Text(
                   '${date.day}.${date.month}.${date.year}',
                   style: const TextStyle(color: Colors.white60),

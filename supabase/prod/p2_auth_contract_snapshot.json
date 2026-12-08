@@ -1,0 +1,114 @@
+{
+  "source": "https://api.supabase.com/api/v1-json",
+  "endpoint": "/v1/projects/{ref}/config/auth",
+  "contractVersion": 1,
+  "schemaSha256": "a8ea4d2b6e1130f61a55846ff7859120467300e3fc73bc2bea5ae5238f0f6321",
+  "fields": {
+    "smtp_host": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "smtp_port": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "smtp_user": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "smtp_pass": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "smtp_admin_email": {
+      "patch": {
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+        "nullable": true
+      }
+    },
+    "smtp_sender_name": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "site_url": {
+      "patch": {
+        "type": "string",
+        "pattern": "^[^,]+$",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "uri_allow_list": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "mailer_templates_confirmation_content": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "mailer_templates_recovery_content": {
+      "patch": {
+        "type": "string",
+        "nullable": true
+      },
+      "get": {
+        "type": "string",
+        "nullable": true
+      }
+    }
+  },
+  "secretReadbackGuarantee": false
+}

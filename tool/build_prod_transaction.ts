@@ -1,3 +1,4 @@
+import {assertOfflineTarget,localOnlyFence} from './prod_p0_target.ts';
 // Offline artifact builder only: no network, credentials or deployment command.
 export function statements(sql:string):string[] {
   const out:string[]=[]; let start=0,quote='',dollar='',line=false;
@@ -27,12 +28,12 @@ export function body(sql:string):string {
 const versions=['202609220001','202609220002','202609230001','202609300001','202609300002','202609300003','202609300004','202609300005','202610010001','202610060001','202610060002','202610060003','202610060004','202610070001','202610070002','202610120001','202610150001','202610160001','202610160002','202610160003','202610160004','202610160005','202610170001','202610170002','202610310001'];
 export async function build():Promise<string> {
   const target=JSON.parse(await Deno.readTextFile('supabase/prod/target.json'));
-  if(target.projectRef!=='arwnbogcswisfesayosy'||target.region!=='eu-central-1'||target.groupDriveRequiredDefault!==false)throw Error('Wrong approved PROD target');
+  assertOfflineTarget(target);
   const manifest=JSON.parse(await Deno.readTextFile('supabase/prod/preparation_manifest.json'));
   if(manifest.hashMode!=='utf8-lf'||manifest.groupDriveDefault!=='FALSE')throw Error('Unsafe manifest');
   const files=manifest.files.filter((f:{kind:string})=>f.kind==='migration');
   if(JSON.stringify(files.map((f:{path:string})=>f.path.split('/').pop()!.split('_')[0]))!==JSON.stringify(versions))throw Error('Exact migration order mismatch');
-  let result=`-- Approved target: ${target.projectRef}. This artifact does not authenticate its destination.\nBEGIN;\nDO $$ BEGIN
+  let result=`-- P0 offline target: ${target.projectRef ?? "UNBOUND"}. This artifact does not authenticate its destination.\nBEGIN;\n${localOnlyFence}\nDO $$ BEGIN
     IF EXISTS(select 1 from auth.users) OR EXISTS(select 1 from storage.objects)
       OR EXISTS(select 1 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p'))
       OR to_regclass('supabase_migrations.schema_migrations') is not null

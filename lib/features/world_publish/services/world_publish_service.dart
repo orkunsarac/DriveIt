@@ -54,11 +54,21 @@ class WorldPublishLookupException implements Exception {
 abstract interface class WorldPublishGateway {
   bool get isAvailable;
   String? get currentUserId;
+  Future<String?> readPublicationUsername();
   Future<Map<String, dynamic>> insert(Map<String, dynamic> payload);
   Future<Map<String, dynamic>?> findForLocalDrive({
     required String userId,
     required String localDriveId,
   });
+}
+
+Future<String?> _profileUsername(SupabaseClient client, String owner) async {
+  final row = await client
+      .from('profiles')
+      .select('username')
+      .eq('id', owner)
+      .maybeSingle();
+  return row?['username'] as String?;
 }
 
 class SupabaseWorldPublishGateway implements WorldPublishGateway {
@@ -72,6 +82,10 @@ class SupabaseWorldPublishGateway implements WorldPublishGateway {
 
   @override
   String? get currentUserId => _client?.auth.currentSession?.user.id;
+
+  @override
+  Future<String?> readPublicationUsername() =>
+      _profileUsername(_client!, currentUserId!);
 
   @override
   Future<Map<String, dynamic>> insert(Map<String, dynamic> payload) async =>
@@ -105,6 +119,10 @@ class OwnerScopedWorldPublishGateway implements WorldPublishGateway {
   @override
   String? get currentUserId =>
       ownerGateway.isAuthorized ? ownerGateway.approvedOwner() : null;
+
+  @override
+  Future<String?> readPublicationUsername() =>
+      ownerGateway.run(_profileUsername);
 
   @override
   Future<Map<String, dynamic>> insert(Map<String, dynamic> payload) {
@@ -176,6 +194,9 @@ class WorldPublishService {
   final bool requireReliableNewPublish;
 
   bool get isAvailable => _gateway.isAvailable;
+  String? get currentUserId => _gateway.currentUserId;
+  Future<String?> readPublicationUsername() =>
+      _gateway.readPublicationUsername();
   bool get hasSession => isAvailable && _gateway.currentUserId != null;
 
   Future<WorldPublishCreateResult> createPendingPublish(

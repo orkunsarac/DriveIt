@@ -22,7 +22,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _uidA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _uidB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const _project = 'https://arwnbogcswisfesayosy.supabase.co';
+const _project = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 const _publicKey = 'sb_publishable_synthetic';
 const _driveId = 'drive-schema2-a';
 const _publishId = '11111111-1111-4111-8111-111111111111';
@@ -285,6 +285,7 @@ void main() {
     () async {
       final fixture = await _OwnerPublishFixture.create();
       final wrongProject = OwnerProfileGateway(
+        approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
         authClient: fixture.sdk,
         url: 'https://viqngnjfgknpxtoapzcg.supabase.co',
         publicKey: _publicKey,
@@ -435,6 +436,7 @@ class _OwnerPublishFixture {
       score,
     );
     final ownerGateway = OwnerProfileGateway(
+      approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
       authClient: sdk,
       url: _project,
       publicKey: _publicKey,

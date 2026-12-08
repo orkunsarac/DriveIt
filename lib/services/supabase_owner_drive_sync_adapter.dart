@@ -33,7 +33,7 @@ class SupabaseOwnerDriveSyncAdapter
        _ownerId = ownerId.toLowerCase(),
        _authenticatedUserId =
            authenticatedUserId ?? (() => client.auth.currentUser?.id) {
-    if (SupabaseBootstrap.isPlayPackage && uploadGateway == null) {
+    if (SupabaseBootstrap.usesControlledAuth && uploadGateway == null) {
       throw StateError('Play upload requires owner credentials');
     }
     if (!_uuidV4.hasMatch(_ownerId) || ownerId != _ownerId) {

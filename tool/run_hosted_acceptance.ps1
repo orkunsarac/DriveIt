@@ -1,4 +1,5 @@
 param([switch]$RunApprovedTests,[switch]$ResumeCleanup)
+throw 'P0 preparation-only lock: legacy PROD tooling is retired. No network, credentials or data operations permitted. P1 requires separate approval.'
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Set-Location (Join-Path $PSScriptRoot '..')

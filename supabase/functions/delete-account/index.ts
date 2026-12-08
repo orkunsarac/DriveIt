@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.117.2';
 import {advancePlanetReplay, readPlanetSource, type RebuildContext} from './planet_rebuild.ts';
+import {accountDeletionCors, withAccountDeletionCors} from './web_cors.ts';
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 const hash=async(s:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -16,7 +17,7 @@ async function boundedJson(request:Request){
  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
  return JSON.parse(new TextDecoder().decode(bytes));
 }
-Deno.serve(async request=>{
+async function handle(request: Request) {
  if(request.method!=='POST')return json({error:'method_not_allowed'},405);
  const url=Deno.env.get('SUPABASE_URL'),key=serverKey();
  if(!url||!key)return json({error:'server_not_configured'},503);
@@ -36,8 +37,6 @@ Deno.serve(async request=>{
    if(!uuid.test(body.jobId??''))return json({error:'job_invalid'},400);
    const retried=await admin.rpc('account_deletion_worker_retry',{p_id:body.jobId});return retried.error?json({error:'worker_unavailable'},503):json({state:retried.data});
   }
-  const pruned=await admin.rpc('account_deletion_prune_receipts');
-  if(pruned.error)return json({error:'worker_unavailable'},503);
   lease=crypto.randomUUID();
   const next=await admin.rpc('account_deletion_worker_claim',{p_lease:lease});
   if(next.error||!next.data)return json({error:'worker_unavailable'},503);
@@ -64,7 +63,6 @@ Deno.serve(async request=>{
    if(proof.error||proof.data.user?.id!==user.id)return json({error:'reauthentication_failed'},403);
    // Revoke the temporary proof session; never return its token.
    await verifier.auth.signOut({scope:'local'});
-   await rpc('account_deletion_prune_receipts',{});
    const result=await rpc('account_deletion_request',{p_owner:user.id,p_id:body.requestId,p_hash:digest});
    // Fence is already durable. Ban failure must never be reported as completed; receipt resumes safely.
    const ban=await admin.auth.admin.updateUserById(user.id,{ban_duration:'876000h'});
@@ -136,4 +134,15 @@ Deno.serve(async request=>{
   return error instanceof Error&&error.message==='42501'?json({error:'receipt_unavailable'},403):json({error:'deletion_not_completed'},503);
  }
  finally{if(lease)await admin.rpc('account_deletion_release',{p_id:body.requestId,p_lease:lease});}
+}
+
+Deno.serve(async request => {
+ const origin = request.headers.get('origin');
+ const cors = accountDeletionCors(request, Deno.env.get('ACCOUNT_DELETION_WEB_ORIGIN'));
+ if (!cors.allowed) return withAccountDeletionCors(request, new Response(null, {status: 403}), Deno.env.get('ACCOUNT_DELETION_WEB_ORIGIN'));
+ if (request.method === 'OPTIONS') {
+  if (origin === null) return json({error:'method_not_allowed'},405);
+  return withAccountDeletionCors(request, new Response(null, {status: 204}), Deno.env.get('ACCOUNT_DELETION_WEB_ORIGIN'));
+ }
+ return withAccountDeletionCors(request, await handle(request), Deno.env.get('ACCOUNT_DELETION_WEB_ORIGIN'));
 });

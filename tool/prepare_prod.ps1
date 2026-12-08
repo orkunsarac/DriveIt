@@ -70,7 +70,7 @@ function Get-ProdInventory {
 }
 function Assert-ApprovedProdTarget([string]$Ref) {
   $approved=Get-Content -Raw (Join-Path $prodRoot 'supabase/prod/target.json')|ConvertFrom-Json
-  if($Ref -cne 'arwnbogcswisfesayosy' -or $approved.projectRef -cne $Ref -or $approved.region -cne 'eu-central-1') { throw 'Target is not the approved PROD project.' }
+  if(!$approved.p0PreparationOnly -or !$approved.projectRef -or !$approved.region -or $Ref -in @('viqngnjfgknpxtoapzcg','jidyfemjzztlwjmijndx') -or $approved.projectRef -cne $Ref -or $approved.url -cne ('https://'+$Ref+'.supabase.co') -or $approved.deploymentApproved -ne $false -or $approved.applicationActivationApproved -ne $false -or $approved.groupDriveRequiredDefault -ne $false -or $approved.signupRequiredDisabled -ne $true -or $approved.workerSchedulingEnabled -ne $false) { throw 'Target is not the explicitly bound, still-locked PROD project.' }
 }
 if ($SelfTest) {
   $passed=0
@@ -95,6 +95,8 @@ if ($SelfTest) {
   Assert-ApprovedProdTarget 'arwnbogcswisfesayosy'; $passed++
   $rejected=$false;try{Assert-ApprovedProdTarget 'aaaaaaaaaaaaaaaaaaaa'}catch{$rejected=$true}
   if(!$rejected){throw 'Unapproved target accepted'}; $passed++
+  $rejected=$false;try{Assert-ApprovedProdTarget 'viqngnjfgknpxtoapzcg'}catch{$rejected=$true}
+  if(!$rejected){throw 'DEV target accepted'}; $passed++
   "PASS: $passed preparation checks (synthetic targets only; no network)."
   return
 }

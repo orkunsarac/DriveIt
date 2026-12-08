@@ -86,9 +86,9 @@ void main() {
         },
       );
       await c.start(password: 'synthetic', confirmed: true);
-      expect(c.state, AccountDeletionState.completed);
+      expect(c.state, AccountDeletionState.localCleanupPending);
       expect(signedOut, ['owner-a']);
-      expect(store.value, isNull);
+      expect(store.value?['serverCompleted'], true);
       expect(sent.where((x) => x.containsKey('password')).length, 1);
     },
   );
@@ -113,8 +113,8 @@ void main() {
       final restarted = make(send: (_) async => reply(200, 'completed'));
       owner = null;
       await restarted.resume();
-      expect(restarted.state, AccountDeletionState.completed);
-      expect(store.value, isNull);
+      expect(restarted.state, AccountDeletionState.localCleanupPending);
+      expect(store.value?['serverCompleted'], true);
     },
   );
   test(
@@ -160,6 +160,36 @@ void main() {
     await c.start(password: 'synthetic', confirmed: true);
     expect(sent, isEmpty);
     expect(store.value, isNull);
+  });
+  test('terminal server confirmation survives local failure and restart', () async {
+    var requests = 0;
+    final first = AccountDeletionController(
+      store: store,
+      endpoint: 'http://127.0.0.1:1234',
+      currentOwner: () => owner,
+      guard: (action) => action(),
+      signOutLocal: (_) async => throw StateError('interrupted'),
+      send: (_) async {
+        requests++;
+        return reply(200, 'completed');
+      },
+    );
+    store.value = {
+      'owner': owner,
+      'endpoint': 'http://127.0.0.1:1234',
+      'requestId': 'synthetic',
+      'receiptToken': 'synthetic',
+    };
+    await first.resume();
+    expect(first.state, AccountDeletionState.failed);
+    expect(store.value?['serverCompleted'], true);
+    owner = null;
+    final restarted = make(send: (_) async => throw StateError('no network'));
+    await restarted.resume();
+    expect(requests, 1);
+    expect(restarted.state, AccountDeletionState.localCleanupPending);
+    expect(signedOut, ['owner-a']);
+    expect(store.value?['serverCompleted'], true);
   });
   test('single-flight prevents duplicate workers', () async {
     final barrier = Completer<AccountDeletionReply>();
@@ -208,7 +238,7 @@ void main() {
       );
       expect(button.onPressed, isNull);
       expect(
-        find.textContaining('Cihazdaki sürüş kayıtların silinmez'),
+        find.textContaining('hesabına ait olduğu doğrulanan sürüşler'),
         findsOneWidget,
       );
       expect(

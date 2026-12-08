@@ -37,8 +37,15 @@ until run.
 Test 4 reports Auth, profile, cloud and Storage results separately. A successful
 canonical mutation, payload fingerprint and source identity check through A's
 official phase8-drive-download response is required before B's precise
-not-found or access-denied response is accepted as an isolation result. Generic
-HTTP 400 and expired/invalid JWT responses are failures.
+access-denied response is accepted as an isolation result. Storage download
+errors may contain JSON inside SDK message; the harness decodes it in memory
+and shows only allowlisted status/category diagnostics plus a hash of the
+validated path. Generic HTTP 400, expired/invalid JWT, and ambiguous not-found
+responses alone remain failures. A masked not-found is accepted only with
+verified canonical A download, exact path binding, distinct B identity and a
+separate missing-object negative control. Live DEV catalog/RLS evidence for
+this contract is in manual_storage_root_cause.md. Neither account has raw staging SELECT;
+A's positive integrity check uses the official Function, not bucket access.
 
 Test 5 recreates the SDK client without logging out at the server. It verifies
 the vault candidate using Auth, refreshes when necessary, and requires the same

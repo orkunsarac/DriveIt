@@ -14,7 +14,7 @@ class LegacyClaim {
   bool get completed => row['state'] == 'completed';
 }
 
-/// Separate WAL/FULL claim ledger (claims schema v1, database schema v2),
+/// Separate WAL/FULL claim ledger (claims schema v1, database schema v3),
 /// never an acquisition-journal migration.
 /// The source namespace (derived from canonical source path) is UNIQUE across
 /// owners and fingerprints. Reservation cannot be reassigned or deleted.
@@ -29,7 +29,7 @@ class LegacyClaimLedger {
       path,
       options: OpenDatabaseOptions(
         singleInstance: false,
-        version: 2,
+        version: 3,
         onConfigure: (db) async {
           final wal = await db.rawQuery('PRAGMA journal_mode=WAL');
           await db.execute('PRAGMA synchronous=FULL');
@@ -88,9 +88,11 @@ class LegacyClaimLedger {
             }
           }
           await _createOwnerRevisionSchema(db);
+          await _createDeletedSources(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createOwnerRevisionSchema(db);
+          if (oldVersion < 3) await _createDeletedSources(db);
         },
       ),
     );
@@ -101,7 +103,15 @@ class LegacyClaimLedger {
     String namespace, {
     DatabaseExecutor? executor,
   }) async {
-    final rows = await (executor ?? db).query(
+    final query = executor ?? db;
+    if ((await query.query(
+      'deleted_legacy_sources',
+      where: 'source_namespace=?',
+      whereArgs: [namespace],
+    )).isNotEmpty) {
+      throw const ImportFailure('legacy_source_deleted');
+    }
+    final rows = await query.query(
       'claims',
       where: 'source_namespace=?',
       whereArgs: [namespace],
@@ -205,6 +215,201 @@ class LegacyClaimLedger {
     );
   });
   Future<void> close() => db.close();
+
+  /// Ledger-only erasure primitive. The account cleanup worker authorizes and
+  /// pins this scope before invoking it.
+  /// Does not erase source files, Hive partitions or GPS journals.
+  Future<void> erasePersonalSource({
+    required String namespace,
+    required String ownerUuid,
+    Future<void> Function(String stage)? boundary,
+  }) async {
+    final owner = GpsOwner.account(ownerUuid);
+    if (!RegExp(r'^legacy_namespace_v1:[0-9a-f]{64}$').hasMatch(namespace)) {
+      throw const ImportFailure('legacy_source_identity_unproven');
+    }
+    await db.transaction((tx) async {
+      final deleted = await tx.query(
+        'deleted_legacy_sources',
+        where: 'source_namespace=?',
+        whereArgs: [namespace],
+      );
+      if (deleted.isNotEmpty) return;
+      final claim = await get(namespace, executor: tx);
+      if (claim == null ||
+          claim.owner.userId != owner.userId ||
+          !claim.completed) {
+        throw const ImportFailure('legacy_erasure_owner_unproven');
+      }
+      final conflicts = await tx.rawQuery(
+        '''
+        SELECT 1 FROM owner_revisions WHERE source_namespace=? AND owner_uuid<>?
+        UNION ALL SELECT 1 FROM import_visibility
+        WHERE source_namespace=? AND (owner_uuid<>? OR operation_id<>?)
+        UNION ALL SELECT 1 FROM owner_revision_pointer p JOIN owner_revisions r
+        ON r.revision_id=p.revision_id WHERE r.source_namespace=? AND p.owner_uuid<>?
+        UNION ALL SELECT 1 FROM import_visibility v JOIN owner_revisions r
+        ON r.revision_id=v.revision_id WHERE r.source_namespace=?
+        AND (v.source_namespace<>? OR v.owner_uuid<>?)
+        UNION ALL SELECT 1 FROM owner_revision_assets a JOIN owner_revisions r
+        ON r.revision_id=a.revision_id WHERE a.source_namespace=? AND r.source_namespace<>?
+        UNION ALL SELECT 1 FROM owner_revisions child JOIN owner_revisions parent
+        ON parent.revision_id=child.base_revision_id
+        WHERE parent.source_namespace=? AND child.source_namespace<>?
+      ''',
+        [
+          namespace,
+          ownerUuid,
+          namespace,
+          ownerUuid,
+          claim.operationId,
+          namespace,
+          ownerUuid,
+          namespace,
+          namespace,
+          ownerUuid,
+          namespace,
+          namespace,
+          namespace,
+          namespace,
+        ],
+      );
+      if (conflicts.isNotEmpty) {
+        throw const ImportFailure('legacy_erasure_scope_conflict');
+      }
+      await tx.insert('legacy_erasure_scope', {
+        'source_namespace': namespace,
+        'owner_uuid': ownerUuid,
+      });
+      await tx.insert('deleted_legacy_sources', {
+        'source_namespace': namespace,
+        'deleted_us': DateTime.now().microsecondsSinceEpoch,
+      });
+      await boundary?.call('tombstone');
+      const revisions =
+          'SELECT revision_id FROM owner_revisions WHERE source_namespace=? AND owner_uuid=?';
+      for (final table in [
+        'owner_revision_records',
+        'owner_revision_assets',
+        'owner_revision_pointer',
+      ]) {
+        await tx.delete(
+          table,
+          where: 'revision_id IN ($revisions)',
+          whereArgs: [namespace, ownerUuid],
+        );
+      }
+      await boundary?.call('payload_removed');
+      await tx.delete(
+        'import_visibility',
+        where: 'source_namespace=?',
+        whereArgs: [namespace],
+      );
+      await tx.delete(
+        'owner_revisions',
+        where: 'source_namespace=? AND owner_uuid=?',
+        whereArgs: [namespace, ownerUuid],
+      );
+      for (final table in ['record_receipts', 'asset_receipts']) {
+        await tx.delete(
+          table,
+          where: 'operation_id=?',
+          whereArgs: [claim.operationId],
+        );
+      }
+      await tx.delete(
+        'claims',
+        where: 'source_namespace=? AND owner_uuid=?',
+        whereArgs: [namespace, ownerUuid],
+      );
+      final remaining = await tx.rawQuery(
+        '''
+        SELECT 1 FROM claims WHERE source_namespace=?
+        UNION ALL SELECT 1 FROM owner_revisions WHERE source_namespace=?
+        UNION ALL SELECT 1 FROM import_visibility WHERE source_namespace=?
+      ''',
+        [namespace, namespace, namespace],
+      );
+      if (remaining.isNotEmpty ||
+          (await tx.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+        throw const ImportFailure('legacy_erasure_verification_failed');
+      }
+      await tx.delete(
+        'legacy_erasure_scope',
+        where: 'source_namespace=?',
+        whereArgs: [namespace],
+      );
+      await boundary?.call('verified');
+    });
+  }
+
+  static Future<void> _createDeletedSources(DatabaseExecutor db) async {
+    // This path-derived digest is a linkable source identifier, NOT anonymous
+    // data. deleted_us supports a future retention review, not an approved TTL.
+    await db.execute('''CREATE TABLE deleted_legacy_sources (
+      source_namespace TEXT PRIMARY KEY, deleted_us INTEGER NOT NULL)''');
+    await db.execute('''CREATE TABLE legacy_erasure_scope (
+      source_namespace TEXT PRIMARY KEY, owner_uuid TEXT NOT NULL)''');
+    await db.execute(
+      '''CREATE TRIGGER deleted_source_authorized BEFORE INSERT ON deleted_legacy_sources
+      WHEN NOT EXISTS(SELECT 1 FROM legacy_erasure_scope e JOIN claims c
+        ON c.source_namespace=e.source_namespace AND c.owner_uuid=e.owner_uuid
+        WHERE e.source_namespace=NEW.source_namespace AND c.state='completed')
+      BEGIN SELECT RAISE(ABORT,'Unproven erasure scope'); END''',
+    );
+    for (final action in ['UPDATE', 'DELETE']) {
+      await db.execute(
+        '''CREATE TRIGGER deleted_source_no_${action.toLowerCase()}
+        BEFORE $action ON deleted_legacy_sources
+        BEGIN SELECT RAISE(ABORT,'Deleted source protection retained'); END''',
+      );
+    }
+    for (final table in ['claims', 'owner_revisions', 'import_visibility']) {
+      await db.execute('''CREATE TRIGGER ${table}_deleted_source_insert
+        BEFORE INSERT ON $table
+        WHEN EXISTS(SELECT 1 FROM deleted_legacy_sources d WHERE d.source_namespace=NEW.source_namespace)
+        BEGIN SELECT RAISE(ABORT,'Legacy source deleted'); END''');
+    }
+    const authorization = '''EXISTS(SELECT 1 FROM legacy_erasure_scope e
+      JOIN deleted_legacy_sources d ON d.source_namespace=e.source_namespace
+      WHERE e.source_namespace=%N% AND e.owner_uuid=%O%)''';
+    final guards = <String, (String, String, String, String)>{
+      'retain_claim': ('claims', '1', 'OLD.source_namespace', 'OLD.owner_uuid'),
+      'import_visibility_retained': (
+        'import_visibility',
+        '1',
+        'OLD.source_namespace',
+        'OLD.owner_uuid',
+      ),
+      for (final table in ['record_receipts', 'asset_receipts'])
+        '${table}_delete_guard': (
+          table,
+          "(SELECT state FROM claims WHERE operation_id=OLD.operation_id)='completed'",
+          '(SELECT source_namespace FROM claims WHERE operation_id=OLD.operation_id)',
+          '(SELECT owner_uuid FROM claims WHERE operation_id=OLD.operation_id)',
+        ),
+      for (final entry in [
+        ('revision_record_delete_guard', 'owner_revision_records'),
+        ('revision_asset_delete_guard', 'owner_revision_assets'),
+      ])
+        entry.$1: (
+          entry.$2,
+          "(SELECT state FROM owner_revisions WHERE revision_id=OLD.revision_id)!='preparing'",
+          '(SELECT source_namespace FROM owner_revisions WHERE revision_id=OLD.revision_id)',
+          '(SELECT owner_uuid FROM owner_revisions WHERE revision_id=OLD.revision_id)',
+        ),
+    };
+    for (final entry in guards.entries) {
+      final (table, protected, namespace, owner) = entry.value;
+      final permitted = authorization
+          .replaceAll('%N%', namespace)
+          .replaceAll('%O%', owner);
+      await db.execute('DROP TRIGGER IF EXISTS ${entry.key}');
+      await db.execute('''CREATE TRIGGER ${entry.key} BEFORE DELETE ON $table
+        WHEN ($protected) AND NOT ($permitted)
+        BEGIN SELECT RAISE(ABORT,'Legacy evidence retained'); END''');
+    }
+  }
 
   /// Completed imports are discoverable by immutable target UUID. This is
   /// discovery only; callers must still reopen and verify each partition.

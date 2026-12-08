@@ -230,9 +230,10 @@ void main() {
       }
       await tester.pump();
 
-      expect(context!.isCurrent, isFalse);
+      final revokedContext = context;
+      expect(revokedContext.isCurrent, isFalse);
       expect(
-        () => context!.drive('synthetic-home-revoke'),
+        () => revokedContext.drive('synthetic-home-revoke'),
         throwsStateError,
       );
       expect(

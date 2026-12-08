@@ -14,11 +14,11 @@ final trace = PlanetTrace('a' * 32, 'style', 1000, const [
   LatLng(40, 29),
   LatLng(40, 29.002),
 ]);
-PlanetTraceDetail detail() => PlanetTraceDetail.parse({
+PlanetTraceDetail detail({bool noAlias = false}) => PlanetTraceDetail.parse({
   'trace_id': trace.id,
   'generation': '4',
   'display_name': 'Test Sürücü',
-  'username': 'test_driver',
+  'username': noAlias ? null : 'test_driver',
   'drive_date': '2026-01-01T00:02:00Z',
   'distance_meters': 1000,
   'duration_seconds': 120,
@@ -53,6 +53,11 @@ class Details implements PlanetTraceDetailRepository {
     if (failed) throw const PlanetDetailFailure('trace_retired');
     return detail();
   }
+}
+
+class NoAliasDetails implements PlanetTraceDetailRepository {
+  @override
+  Future<PlanetTraceDetail> read(String id) async => detail(noAlias: true);
 }
 
 class RetryDetails implements PlanetTraceDetailRepository {
@@ -90,6 +95,19 @@ class MapRepository implements PlanetMapRepository {
 }
 
 void main() {
+  testWidgets('missing username never falls back to private display name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: PlanetTraceDetailScreen(
+      trace: trace,
+      generation: BigInt.from(4),
+      repository: NoAliasDetails(),
+      mapBuilder: (_) => const Text('map'),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('DriveIt sürücüsü'), findsOneWidget);
+    expect(find.text('Test Sürücü'), findsNothing);
+  });
   testWidgets(
     'initially unauthorized scoped detail does not expose preview or leak an unhandled error',
     (tester) async {
@@ -126,11 +144,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Test Sürücü'), findsOneWidget);
+      expect(find.text('@test_driver'), findsOneWidget);
+      expect(find.text('Test Sürücü'), findsNothing);
       expect(find.text('selected-route-preview'), findsOneWidget);
       repository.revoke();
       await tester.pumpAndSettle();
-      expect(find.text('Test Sürücü'), findsNothing);
+      expect(find.text('@test_driver'), findsNothing);
       expect(find.text('selected-route-preview'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       repository.dispose();
@@ -154,7 +173,7 @@ void main() {
     expect(find.text('Test Sürücü'), findsNothing);
     await tester.tap(find.text('Tekrar Dene'));
     await tester.pumpAndSettle();
-    expect(find.text('Test Sürücü'), findsOneWidget);
+    expect(find.text('@test_driver'), findsOneWidget);
     expect(repository.calls, 2);
   });
   test('logical trace hit layer and geometry remain selected partial span', () {
@@ -196,7 +215,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Test Sürücü'), findsOneWidget);
+    expect(find.text('Test Sürücü'), findsNothing);
     expect(find.text('@test_driver'), findsOneWidget);
     expect(find.text('800'), findsOneWidget);
     expect(find.text('1.00 km'), findsOneWidget);

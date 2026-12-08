@@ -91,59 +91,18 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
     LegalDocumentState state,
     ValueChanged<LegalDocumentState> update,
   ) async {
-    update(state.copyWith(viewed: true));
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF071522),
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                document.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                document.status == LegalDocumentStatus.approved
-                    ? 'Sürüm ${document.version}'
-                    : 'HUKUKİ İNCELEME BEKLİYOR — bu içerik kabul edilemez.',
-                key: ValueKey('document_status_${document.id}'),
-                style: TextStyle(
-                  color: document.canBeAccepted
-                      ? const Color(0xFF45D69B)
-                      : const Color(0xFFFFC266),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                document.body,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: .72),
-                  fontSize: 14,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Kapat'),
-                ),
-              ),
-            ],
-          ),
+        child: _LegalDocumentSheet(
+          document: document,
+          onReadToEnd: () {
+            if (mounted) update(state.copyWith(viewed: true));
+          },
         ),
       ),
     );
@@ -256,95 +215,131 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
                   horizontalPadding,
                   (height * .02).clamp(14.0, 24.0),
                 ),
-                child: Column(
-                  children: [
-                    Image.asset(
-                      'assets/onboarding/driveit_wordmark.png',
-                      width: width * .37,
-                      fit: BoxFit.contain,
-                    ),
-                    SizedBox(height: compact ? 12 : height * .025),
-                    Text(
-                      'Yasal ve Güvenlik',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: (width * .074).clamp(27.0, 34.0),
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.6,
-                        height: 1,
+                child: LayoutBuilder(
+                  builder: (context, viewport) => SingleChildScrollView(
+                    key: const ValueKey('legal_page_scroll'),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: viewport.maxHeight,
                       ),
-                    ),
-                    SizedBox(height: compact ? 6 : 9),
-                    Text(
-                      catalog.documents.values.any((doc) => !doc.canBeAccepted)
-                          ? 'Bazı belgeler hukuk incelemesinde; bunlar kabul edilemez.'
-                          : 'Devam etmeden önce önemli bilgileri incele.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .7),
-                        fontSize: compact ? 11.5 : 13,
-                      ),
-                    ),
-                    const Spacer(),
-                    SizedBox(height: compact ? 9 : 12),
-                    _documentCard(
-                      compact: compact,
-                      document: catalog['kvkk'],
-                      icon: Icons.description_rounded,
-                      state: _kvkk,
-                      label: 'Metni okudum ve bilgilendirildim.',
-                      update: (value) => setState(() => _kvkk = value),
-                    ),
-                    SizedBox(height: gap),
-                    _documentCard(
-                      compact: compact,
-                      document: catalog['privacy'],
-                      icon: Icons.shield_rounded,
-                      state: _privacy,
-                      label: "Gizlilik Politikası'nı okudum.",
-                      update: (value) => setState(() => _privacy = value),
-                    ),
-                    SizedBox(height: gap),
-                    _documentCard(
-                      compact: compact,
-                      document: catalog['terms'],
-                      icon: Icons.rule_rounded,
-                      state: _terms,
-                      label: "Kullanım Koşulları'nı kabul ediyorum.",
-                      update: (value) => setState(() => _terms = value),
-                    ),
-                    SizedBox(height: gap),
-                    _documentCard(
-                      compact: compact,
-                      document: catalog['consent'],
-                      icon: Icons.fact_check_rounded,
-                      state: _explicitConsent,
-                      label: '',
-                      optional: true,
-                      update: (value) =>
-                          setState(() => _explicitConsent = value),
-                    ),
-                    SizedBox(height: gap),
-                    _safetyCard(compact),
-                    SizedBox(height: compact ? 9 : 12),
-                    FractionallySizedBox(
-                      widthFactor: .913,
-                      child: IgnorePointer(
-                        ignoring: !_canContinue(catalog),
-                        child: AnimatedOpacity(
-                          opacity: _canContinue(catalog) ? 1 : .46,
-                          duration: const Duration(milliseconds: 180),
-                          child: OnboardingPrimaryButton(
-                            label: 'Kabul Et ve Devam Et',
-                            onPressed: widget.onContinue,
-                          ),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          children: [
+                            Image.asset(
+                              'assets/onboarding/driveit_wordmark.png',
+                              width: width * .37,
+                              fit: BoxFit.contain,
+                            ),
+                            SizedBox(height: compact ? 12 : height * .025),
+                            Text(
+                              'Yasal ve Güvenlik',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: (width * .074).clamp(27.0, 34.0),
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.6,
+                                height: 1,
+                              ),
+                            ),
+                            SizedBox(height: compact ? 6 : 9),
+                            Text(
+                              catalog.documents.values.any(
+                                    (doc) => !doc.canBeAccepted,
+                                  )
+                                  ? 'Bazı belgeler hukuk incelemesinde; bunlar kabul edilemez.'
+                                  : 'Devam etmeden önce önemli bilgileri incele.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: .7),
+                                fontSize: compact ? 11.5 : 13,
+                              ),
+                            ),
+                            const Spacer(),
+                            SizedBox(height: compact ? 9 : 12),
+                            _documentCard(
+                              compact: compact,
+                              document: catalog['kvkk'],
+                              icon: Icons.description_rounded,
+                              state: _kvkk,
+                              label: 'Metni okudum ve bilgilendirildim.',
+                              update: (value) => setState(() => _kvkk = value),
+                            ),
+                            SizedBox(height: gap),
+                            _documentCard(
+                              compact: compact,
+                              document: catalog['privacy'],
+                              icon: Icons.shield_rounded,
+                              state: _privacy,
+                              label: "Gizlilik Politikası'nı okudum.",
+                              update: (value) =>
+                                  setState(() => _privacy = value),
+                            ),
+                            SizedBox(height: gap),
+                            _documentCard(
+                              compact: compact,
+                              document: catalog['terms'],
+                              icon: Icons.rule_rounded,
+                              state: _terms,
+                              label: "Kullanım Koşulları'nı kabul ediyorum.",
+                              update: (value) => setState(() => _terms = value),
+                            ),
+                            SizedBox(height: gap),
+                            _documentCard(
+                              compact: compact,
+                              document: catalog['consent'],
+                              icon: Icons.fact_check_rounded,
+                              state: _explicitConsent,
+                              label: '',
+                              optional: true,
+                              update: (value) =>
+                                  setState(() => _explicitConsent = value),
+                            ),
+                            SizedBox(height: gap),
+                            _safetyCard(compact),
+                            if (!catalog['kvkk'].canBeAccepted ||
+                                !catalog['privacy'].canBeAccepted ||
+                                !catalog['terms'].canBeAccepted)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 8),
+                                child: Text(
+                                  'Devam etmek için onaylı KVKK, gizlilik ve kullanım '
+                                  'metinlerinin bu uygulama paketine eklenmesi gerekiyor. '
+                                  'Metinleri okumak bu yayın engelini kaldırmaz.',
+                                  key: ValueKey('legal_approval_blocker'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Color(0xFFFFC266),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            SizedBox(height: compact ? 9 : 12),
+                            FractionallySizedBox(
+                              widthFactor: .913,
+                              child: IgnorePointer(
+                                ignoring: !_canContinue(catalog),
+                                child: AnimatedOpacity(
+                                  opacity: _canContinue(catalog) ? 1 : .46,
+                                  duration: const Duration(milliseconds: 180),
+                                  child: OnboardingPrimaryButton(
+                                    label: 'Okudum, Devam Et',
+                                    onPressed: () {
+                                      if (_canContinue(catalog)) {
+                                        widget.onContinue();
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: compact ? 8 : 12),
+                            const OnboardingProgressIndicator(currentPage: 4),
+                          ],
                         ),
                       ),
                     ),
-                    SizedBox(height: compact ? 8 : 12),
-                    const OnboardingProgressIndicator(currentPage: 4),
-                  ],
+                  ),
                 ),
               );
             },
@@ -543,6 +538,136 @@ class _LegalSafetyOnboardingPageState extends State<LegalSafetyOnboardingPage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A document is viewed only after its laid-out content reaches the viewport
+/// end. Opening/dismissing a sheet never grants read or acceptance state.
+class _LegalDocumentSheet extends StatefulWidget {
+  const _LegalDocumentSheet({
+    required this.document,
+    required this.onReadToEnd,
+  });
+
+  final LegalDocumentContent document;
+  final VoidCallback onReadToEnd;
+
+  @override
+  State<_LegalDocumentSheet> createState() => _LegalDocumentSheetState();
+}
+
+class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
+  final _scroll = ScrollController();
+  bool _readToEnd = false;
+  bool _checkScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_scheduleCheck);
+    _scheduleCheck();
+  }
+
+  void _scheduleCheck() {
+    if (_checkScheduled || _readToEnd) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      if (position.hasContentDimensions &&
+          position.viewportDimension > 0 &&
+          position.extentAfter <= 1) {
+        setState(() => _readToEnd = true);
+        widget.onReadToEnd();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final document = widget.document;
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .8,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+        child: Column(
+          children: [
+            Expanded(
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) {
+                  _scheduleCheck();
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  key: ValueKey('document_scroll_${document.id}'),
+                  controller: _scroll,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        document.title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        document.canBeAccepted
+                            ? 'Sürüm ${document.version}'
+                            : 'HUKUKİ İNCELEME BEKLİYOR — bu içerik kabul edilemez.',
+                        key: ValueKey('document_status_${document.id}'),
+                        style: TextStyle(
+                          color: document.canBeAccepted
+                              ? const Color(0xFF45D69B)
+                              : const Color(0xFFFFC266),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        document.body,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .72),
+                          fontSize: 14,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Metin sonu',
+                        key: ValueKey('document_end_${document.id}'),
+                        style: const TextStyle(color: Color(0xFF9BCFF2)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              _readToEnd
+                  ? 'Metnin tamamı görüntülendi.'
+                  : 'Metnin sonuna kadar kaydır.',
+              key: ValueKey('document_read_state_${document.id}'),
+              style: const TextStyle(color: Color(0xFF9BCFF2)),
+            ),
+            TextButton(
+              key: const ValueKey('close_legal_document'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Kapat'),
+            ),
+          ],
         ),
       ),
     );

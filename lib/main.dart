@@ -41,6 +41,8 @@ import 'features/group_drive/group_drive_service.dart';
 import 'features/group_drive/group_gps_source.dart';
 import 'services/production_owner_runtime_factory.dart';
 import 'services/install_onboarding_store.dart';
+import 'services/account_deletion_runtime.dart';
+import 'config/play_release_profile.dart';
 
 void main() async {
   await startDriveIt();
@@ -58,13 +60,13 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
   Future<void> Function()? legacyBootstrap,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!gate.enabled) {
-    return LocalOwnershipBootstrap.run(
-      gate: gate,
-      legacyBootstrap: legacyBootstrap ?? _legacyBootstrap,
-    );
+  if (PlayReleaseProfile.name.isNotEmpty && !PlayReleaseProfile.selected) {
+    throw StateError('Unknown release profile');
   }
-  if (controlled == null) {
+  if (PlayReleaseProfile.selected && controlled != null) {
+    throw StateError('Release profile forbids injected owner dependencies');
+  }
+  if (controlled == null && gate.enabled) {
     if (!LocalOwnershipGate.localProductionActivation) {
       throw StateError('Production owner dependencies are not enabled');
     }
@@ -75,6 +77,16 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
             true) {
       throw StateError('Local production owner activation is not verified');
     }
+    await ForegroundService.init();
+  }
+  if (controlled == null) await AccountDeletionRuntime.recoverLocalErasureAtStartup();
+  if (!gate.enabled) {
+    return LocalOwnershipBootstrap.run(
+      gate: gate,
+      legacyBootstrap: legacyBootstrap ?? _legacyBootstrap,
+    );
+  }
+  if (controlled == null) {
     return _startProductionOwnerRuntime(
       gate: gate,
       mountApplication: mountApplication,
@@ -188,7 +200,6 @@ Future<ControlledOwnershipRuntime?> _startProductionOwnerRuntime({
   if (!LocalOwnershipGate.localProductionActivation || !gate.enabled) {
     throw StateError('Production owner gate configuration invalid');
   }
-  await ForegroundService.init();
   // A pre-existing legacy capture/recovery remains on the legacy UI until it
   // is explicitly completed. The new journal never adopts it.
   final legacyRecovery = await ForegroundService.inspectRecovery();
@@ -401,7 +412,7 @@ class _DriveItAppState extends State<DriveItApp> {
     final runtime = widget.ownerRuntime;
     if (runtime != null &&
         SupabaseBootstrap.isInitialized &&
-        SupabaseBootstrap.isPlayPackage &&
+        SupabaseBootstrap.usesControlledAuth &&
         Platform.isAndroid) {
       final delivery = OwnerAuthCallbackDelivery(
         owner: runtime.owner,

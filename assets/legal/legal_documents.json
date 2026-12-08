@@ -1,37 +1,79 @@
 {
   "schema_version": 1,
+  "candidate_version": "2026-11-04.review.1",
+  "support_email": "support@driveit.com.tr",
   "documents": [
     {
       "id": "kvkk",
       "title": "KVKK Aydınlatma Metni",
       "status": "pending_legal_review",
       "version": null,
-      "approval": { "reference": null, "approved_at": null },
-      "body": "Bu metin hukuki inceleme beklemektedir. Nihai aydınlatma metni onaylanıp bu belge paketine yüklenene kadar burada herhangi bir onay veya bilgilendirme kabulü alınmaz."
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "400637a12581e3c5f0e6541661c7b98b9758bcff29f8cb3540f120e5a23ea450",
+      "body": "Veri sorumlusu ve başvuru\nDriveIt hizmeti kapsamında veri sorumlusu: [KARAR D1: ad/unvan ve adres]. Destek ve hesap silme başvurusu: support@driveit.com.tr. KVKK kapsamındaki geçerli başvuru yöntemleri ve varsa ek adresler: [KARAR D6]. Metin sürümü ve yürürlük tarihi: [KARAR D7].\n\nVeriler, toplama yöntemi ve amaçlar\nHesap açılması/girişi sırasında e-posta, kullanıcı kimliği ve kimlik doğrulama bilgileri; profil için kullanıcı adı, görünen ad ve varsa profil görseli/URL'si işlenir. Aktif sürüşü siz başlattığınızda GPS koordinatları, zaman, hız, yön, irtifa ve doğruluk ile rota, süre, mesafe, sürüş ölçümleri ve Drive Score oluşturulur. Aktif sürüş kaydı ekran kapalıyken veya uygulama arka plandayken de sürebilir. Veriler cihazdan/izin verdiğiniz işletim sistemi hizmetlerinden, kullanıcı girdilerinden ve seçtiğiniz hesap/bulut/yayın işlemlerinden elde edilir.\n\nBu veriler hesabı ve profili sunmak, sürüşü kaydetmek/kurtarmak ve analiz etmek, hesap alanındaki uygun sürüşleri otomatik bulut senkronizasyonuyla yedeklemek, harita/yol eşleme sağlamak, ayrı yayın işleminizle Planet katkısı oluşturmak ve güvenlik/destek/silme taleplerini yürütmek için kullanılır. Misafir ve eski cihaz arşivi otomatik olarak başka hesaba taşınmaz. Her amaç için işleme hukuki şartı: [KARAR D2: amaç–veri–hukuki şart eşlemesi]. Bu aydınlatmayı okumanız açık rıza verdiğiniz anlamına gelmez.\n\nAlıcılar ve aktarım\nHesap/bulut için Supabase; Auth e-postası için Resend ve alıcı e-posta sağlayıcısı; destek ve web için Cloudflare ile Google/Gmail; harita için Google Maps ve rota eşleme çağrısında Mapbox kullanılmaktadır. Yol eşlemede koordinatlar Mapbox'a iletilir. Planet'e ayrıca yayınladığınız katkıdan türetilen yollar/ayrıntılar diğer kullanıcılara sunulabilir. Kullanıcı adı, görünen ad ve avatar URL'si mevcut profil erişim kuralları kapsamında diğer giriş yapmış kullanıcılarca okunabilir. Kesin yayın alanları/kimlik sunumu: [KARAR D4]. Sağlayıcı rolleri, veri konumları ve yurt dışı aktarım mekanizması: [KARAR D3]. Grup Sürüşü bu sürümde kapalıdır.\n\nSaklama ve silme\nSaklama ve imha takvimi: [KARAR D5: kategori bazında süre/tetikleyici, log ve yedekler dahil]. Hesap silme, kimlik doğrulandıktan sonra hesapla ilişkili sunucu verileri ve Storage kaynaklarını kontrollü olarak kaldırır; Auth hesabı son aşamada kaldırılır. Ortak Planet katkısı güvenle ayrıştırılamazsa işlem beklemede kalır, tamamlandı sayılmaz. Yerel sürüş arşivi ayrıca cihazda kalabilir. Asgari imha kanıtı kayıtları ayrı tutulur; bunların kapsam ve süre açıklaması [KARAR D5] ile tamamlanacaktır.\n\nHaklarınız\nKVKK kapsamında kişisel verilerinizin işlenip işlenmediğini ve işlenmişse buna ilişkin bilgiyi öğrenme; işleme amacını ve amacına uygun kullanımı, yurt içinde/dışında aktarılan tarafları öğrenme; eksik veya yanlış verilerin düzeltilmesini; kanuni şartları oluştuğunda silinmesini/yok edilmesini ve düzeltme/silmenin aktarılan taraflara bildirilmesini isteme; yalnız otomatik analizle aleyhinize oluşan sonuca itiraz ve kanuna aykırı işleme nedeniyle zararın giderilmesini talep haklarınız vardır. Başvurular kimlik ve yetki güvenle doğrulanarak değerlendirilir; talebin niteliğine göre en kısa sürede ve en geç otuz gün içinde sonuçlandırılır. Bu süre bütün yedeklerin otuz günde fiziksel imhası vaadi değildir."
     },
     {
       "id": "privacy",
       "title": "Gizlilik Politikası",
       "status": "pending_legal_review",
       "version": null,
-      "approval": { "reference": null, "approved_at": null },
-      "body": "Bu metin hukuki inceleme beklemektedir. Onaylanmış gizlilik politikası henüz bu uygulama paketine yüklenmemiştir."
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "427693fe2ffc64f94f4571a8dd3f235645bf6a0cca75ab294cb4ec28705c812c",
+      "body": "Kapsam ve iletişim\nBu politika DriveIt mobil uygulaması, hesap özellikleri ve DriveIt web sayfaları içindir. Veri sorumlusu [KARAR D1]; sürüm/yürürlük [KARAR D7]. Sorularınız ve hesap silme başvurunuz için support@driveit.com.tr adresini kullanabilirsiniz.\n\nCihazda oluşan veriler\nBaşlattığınız sürüşte kesin konum ve rota, zaman, hız, yön, irtifa, doğruluk ve türetilen mesafe/süre/Drive Score ölçümleri kaydedilir. Aktif kayıt arka planda veya ekran kapalıyken sürebilir; işletim sistemi kaydı kesebilir. Yerel sürüş ve kurtarma günlüğü, kullanıcı tercihleri ve profil/poster içeriği cihazda saklanabilir. Auth oturum bilgileri Android destekli güvenli kasada tutulur; bu, bütün yerel sürüş verisinin aynı kasada olduğu anlamına gelmez. Cihaz doğrulaması Android aracılığıyla yapılır; DriveIt'in biyometrik şablonunuzu sunucuya yüklediği bir akış yoktur.\n\nHesap, bulut ve topluluk\nHesap e-postası ve Auth kimliği, profil kullanıcı adı/görünen adı ve varsa avatar URL'si kullanılır. Hesap özelliğiyle uygun yeni hesap sürüşleri, rota/telemetri/skor ve bütünlük/kaynak bilgileriyle kişisel buluta otomatik senkronize edilir. Guest/eski arşiv kayıtları kendiliğinden hesaba taşınmaz. Bulut sürüşleri owner güvenliğiyle sınırlandırılır; profil alanları ise diğer giriş yapmış kullanıcılara açık olabilir. Planet yayını bulut yedeğinden ayrıdır: ayrıca başlattığınız yayın private kaynak dosyası ve diğer kullanıcılara sunulabilen türetilmiş yol katkısı üretir. Görünür alanlar/kimlik kararı [KARAR D4]. Grup Sürüşü kapalıdır.\n\nHarita, e-posta ve web sağlayıcıları\nHesap ve bulut Supabase'de, Auth e-postaları Resend üzerinden çalışır. Mapbox rota eşlemede koordinatları alır; Google Maps harita SDK'sı kullanılır. Site Cloudflare Pages'te barınır. Support e-postası Cloudflare Email Routing üzerinden Google/Gmail kutusuna ve yetkili destek operatörüne ulaşır. İlgili hizmetler ağ bağlantısı, IP ve teknik güvenlik kayıtları işleyebilir; kesin SDK/log alanları, alıcı rolleri, bölgeler ve aktarım düzeni [KARAR D3]. Bu sağlayıcıların hiçbir veri toplamadığı veya bütün verilerin tek ülkede kaldığı iddia edilmez. Tanıtım sayfasında hesap girişi yoktur; gelecekte etkin portalın oturum/receipt depolaması ayrıca kullanıcıya açıklanır.\n\nKontroller ve saklama\nAndroid izinlerini cihaz ayarlarından yönetebilir, sürüş kaydını durdurabilir ve Planet yayınını ayrıca seçebilirsiniz. Android izni veya aydınlatmayı okuma kaydı kendiliğinden tüm işlemlere açık rıza değildir. İşleme amaçları ve hukuki sebepleri [KARAR D2], varsa ayrı rıza seçenekleri ve geri alma yöntemi aynı karar doğrultusunda sunulur. Veri kategorileri, loglar, destek ve yedekler için saklama/sonlandırma takvimi [KARAR D5]. Yeni uygulama Android otomatik yedek/cihaz aktarımını dışlar; bu ayar önceki yedek kopyalarını uzaktan silmez.\n\nHesap ve veri silme\nUygulama içi owner ve parola doğrulamalı silme akışını veya support@driveit.com.tr üzerinden başvuruyu kullanabilirsiniz. Başvuru almak, silmenin bittiği anlamına gelmez. Hesapla ilişkili sunucu verileri/Storage, Planet katkılarının diğer kullanıcıları koruyacak şekilde işlenmesi ve Auth'un en son kaldırılması ayrı doğrulanır. Bekleyen/başarısız işlemler başarı diye bildirilmez. Yerel cihaz arşivi backend tarafından otomatik kaldırılmaz. Asgari imha kanıtı ve hukuken korunması gereken kayıtların kapsam/süre/dayanakları [KARAR D5]; yedekler için hemen yok olma garantisi verilmez. Haklar ve başvuru usulü KVKK aydınlatma metninde açıklanır."
     },
     {
       "id": "terms",
       "title": "Kullanım Koşulları",
       "status": "pending_legal_review",
       "version": null,
-      "approval": { "reference": null, "approved_at": null },
-      "body": "Kullanım koşulları hukuki inceleme beklemektedir. Bu durum metni kabul edilmiş koşul haline getirmez."
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "e3397a9cec72c17b5502a300c7c0f0661a01cf3312d64e17b313067c1e427ef4",
+      "body": "Hizmet ve taraflar\nDriveIt hizmetini sunan [KARAR D1: kişi/kurum ve adres], iletişim support@driveit.com.tr; sürüm/yürürlük [KARAR D7]. Bu koşullar sürüş kaydı, sürüş geçmişi/puanı, kişisel dünya, kariyer/poster, hesap, kişisel bulut ve ayrıca seçilen Planet yayın işlevlerini kapsar. Grup Sürüşü kapalıdır. Hedef yaş/hesap uygunluğu [KARAR D4].\n\nGüvenli kullanım ve veri kontrolü\nUygulamayı araç kullanırken elinizle yönetmeyin; sürüşü hareket etmeden başlatın. Puan ve analizler sürüş hakkında yardımcı bilgi sağlar; resmi güvenlik veya sürüş yeterliliği belgesi değildir. İzinler ve işletim sistemi kesintileri kayıt sürekliliğini etkileyebilir. Hesabınızın güvenliğinden sorumlu olmanız, hizmet sağlayıcının mevzuattan doğan yükümlülüklerini ortadan kaldırmaz.\n\nİçerik ve hesap\nHesap özelliklerinde uygun yeni sürüşler owner kapsamlı buluta senkronize edilir; Guest/arşiv aktarımı ayrı seçimdir. Planet'e yayınlama ayrı eylemdir ve ortak türetilmiş içerik oluşturabilir. İçerik hakları, yayın kullanım izninin kapsamı/geri çekilmesi ve diğer kullanıcıların katkıları [KARAR D4 ve D7]. Veri işleme bu sözleşmeye genel bir açık rıza maddesi eklenerek çözümlenmez; aydınlatma ve gerektiğinde özellik bazlı seçim ayrı sunulur.\n\nHizmet sonu ve hukuki hükümler\nHesap silme kanalları ve yerel/sunucu verisi ayrımı hesap silme sayfasında açıklanır. Kesinti, sorumluluk sınırları, yasal haklar, hesap kapatma/itiraz, değişiklik bildirimi, uygulanacak hukuk ve uyuşmazlık hükümleri [KARAR D7: hukuk incelemesiyle tamamlanacak]. Bu alanlar doldurulmadan koşullar yürürlüğe konulamaz."
     },
     {
       "id": "consent",
       "title": "Açık Rıza Metni",
       "status": "pending_legal_review",
       "version": null,
-      "approval": { "reference": null, "approved_at": null },
-      "body": "Bu koşullu belge hukuki inceleme beklemektedir. Onaylanmamış açık rıza metni gösterilmez ve rıza alınmış sayılmaz."
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "2b4cb2b7cecf92aa01ef516658235791c4ea81b430d37f37c8e1778f87fc295b",
+      "body": "Açık rıza bu aydınlatma metninden ve kullanım koşullarından ayrıdır. Aydınlatmayı okumanız veya Android konum izni vermeniz bütün veri işleme ve aktarımlarına rıza verdiğiniz anlamına gelmez.\n\n[KARAR D2 ve D3: açık rıza gerektiren belirli işlem, veri kategorisi, amaç, alıcı/aktarım, reddin yalnız ilgili özelliğe etkisi, geri alma yolu ve saklama sonucu belirlenecek.] Böyle bir işlem kararlaştırılırsa, işlem başlamadan ayrı bilgilendirme ve önceden seçili olmayan, reddetme/geri alma imkânı olan seçim sunulur. Onboarding'in zorunlu devam koşuluna genel açık rıza konulmaz. Hukuki şartı başka temele dayanan işlemler için sırf bu paketi tamamlamak amacıyla rıza istenmez.\n\nBu koşullu belgeyle şu anda rıza toplanmaz. Karar ve ilgili özellik kontrolü tamamlanmadan bu belge onaylı rıza metni olarak kullanılamaz."
+    },
+    {
+      "id": "deletion",
+      "title": "Hesap Silme Başvurusu",
+      "status": "pending_legal_review",
+      "version": null,
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "32144f558e86ac9d2c738117e122ce88609f69c268c261e10c57f79ded58d13e",
+      "body": "DriveIt hesabı ve ilişkili verilerin silinmesi\nBaşvurunuzu support@driveit.com.tr adresine, mümkünse hesabınıza kayıtlı e-posta adresinden, “DriveIt hesap silme talebi” konusu ve kısa talebinizle gönderebilirsiniz. Parolanızı, doğrulama kodunu, erişim/refresh tokenını, kurtarma bağlantısını, receipt bilgisini veya GPS/rota dosyanızı e-postaya eklemeyin. E-posta uygulamasının açılması mesajın gönderildiği veya silmenin tamamlandığı anlamına gelmez.\n\nKimlik ve açık talep doğrulaması\nDestek, gönderici başlığına güvenerek silme yapmaz; hesap varlığını doğrulanmamış kişiye açıklamaz. Vaka açılır, talep doğrulanmış hesap kanalı ve mümkünse uygulamadaki oturum/parola kontrollü silme akışıyla ilişkilendirilir. Başka kişinin hesabı için işlem yapılamaz. Hesabınıza erişemiyorsanız orantılı alternatif doğrulama yöntemi destek tarafından açıklanır; parola veya ham kimlik belgesi rutin olarak istenmez. Onaylı operatör/alternatif yöntem [KARAR D6]. Bu sayfada otomatik silme formunun açık olduğu iddia edilmez.\n\nSilme kapsamı ve sonucu\nDoğrulanmış resmi işlem; hesaba bağlı kişisel bulut sürüş/telemetri ve işlem kayıtlarını, Storage nesnelerini, profili ve Planet katkısını güvenli biçimde ele alır; Auth hesabı en son kaldırılır. Diğer kullanıcıların verileri korunur. Ortak Planet verisi güvenli yeniden hesaplanamazsa işlem beklemede kalır ve size tamamlandı diye bildirilmez. Yerel cihaz sürüş arşivi otomatik olarak silinmez; yerel kopyalar için ayrıca cihazda işlem gerekir.\n\nSaklanan istisnalar ve başvuru süresi\nAsgari imha/güvenlik kanıtları ve varsa hukuki saklama istisnalarının kapsamı, sebebi ve süresi [KARAR D5]; log ve yedeklerden kaldırma takvimi de bu kararda tamamlanacaktır. Başvurular talebin niteliğine göre en kısa sürede ve en geç otuz gün içinde sonuçlandırılır; bu süre her teknik yedek kopyasının fiziksel silinme garantisi değildir. İşlem sonucu ve varsa gerekçeli sınırlamalar doğrulanmış kanaldan bildirilir. Veri sorumlusu [KARAR D1], belge sürümü/yürürlük [KARAR D7]."
+    },
+    {
+      "id": "support",
+      "title": "Destek / İletişim",
+      "status": "pending_legal_review",
+      "version": null,
+      "approval": {
+        "reference": null,
+        "approved_at": null
+      },
+      "content_sha256": "1b470faf2c9177d5b901dd87606f83fefdcaa2737a473af8029c90f7e3d5ef43",
+      "body": "DriveIt destek\nDestek ve hesap silme başvurusu: support@driveit.com.tr. Hesabınızla ilgili talebi mümkünse kayıtlı e-posta adresinizden, konuyu ve hassas bilgi içermeyen kısa açıklamayı yazarak iletin. Eski bir Gmail adresini doğrudan başvuru adresi olarak kullanmayın.\n\nGüvenli başvuru\nParola, doğrulama kodu, token, kurtarma bağlantısı, receipt veya GPS/rota kaydı göndermeyin. Hesap varlığı ve işlem ayrıntıları doğrulanmamış kişiye açıklanmaz; kimlik doğrulanmadan silme yapılmaz. Başvuru almak silme tamamlandı demek değildir. Hesap silme sayfası işlem kapsamı ve doğrulama adımlarını açıklar. Her destek mesajının hukuken geçerli KVKK başvurusu sayılacağı varsayılmaz; ilgili başvuru usulü [KARAR D6] ile kesinleştirilir.\n\nSorumlu ve saklama\nVeri sorumlusu ve adres [KARAR D1]. Mesajınız Cloudflare yönlendirmesiyle Google/Gmail kutusuna ve yetkili destek operatörüne ulaşır. Operatör yetkisi, vaka takibi ve mesaj saklama takvimi [KARAR D5 ve D6]. Belge sürümü/yürürlük [KARAR D7]."
     }
   ]
 }

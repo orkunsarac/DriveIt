@@ -1,0 +1,8 @@
+<h2>DriveIt e-posta doğrulama</h2>
+{{ if eq .RedirectTo "com.osaracx.driveit://auth/callback" }}
+<p>Kaydı başlattığın Android cihazında bu bağlantıyı aç.</p>
+<p><a href="{{ .ConfirmationURL }}">E-posta adresimi doğrula</a></p>
+{{ else }}
+<p>Bu istekte desteklenen Android dönüş adresi bulunamadı. DriveIt uygulamasından yeniden başlat veya support@driveit.com.tr ile iletişime geç.</p>
+{{ end }}
+<p>Bu isteği sen başlatmadıysan iletiyi yok say. Parolanı veya bağlantıyı kimseyle paylaşma.</p>

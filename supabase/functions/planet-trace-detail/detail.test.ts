@@ -14,7 +14,6 @@ function fixture() {
     generation: "4",
     trace_id: "a".repeat(32),
     ownership_distance_meters: 250,
-    display_name: "Test Sürücü",
     username: "test_driver",
     publish: {
       id: "publish",
@@ -99,6 +98,7 @@ Deno.test("full-source metrics, genuine Dart score, partial ownership and privac
       "raw_route",
       "local_drive_id",
       "email",
+      "display_name",
       "diagnostics",
       "processing_version",
     ]
@@ -122,11 +122,11 @@ Deno.test("summary cache avoids repeat source/scoring while ownership/profile re
   };
   await readDetail(context.trace_id, gateway, cache);
   context.generation = "5";
-  context.display_name = "Changed";
+  context.username = "changed";
   const second = await readDetail(context.trace_id, gateway, cache);
   assert(
     downloads === 1 && reads === 4 && second.generation === "5" &&
-      second.display_name === "Changed",
+      second.username === "changed" && !("display_name" in second),
   );
 });
 Deno.test("retired during calculation rejected; unknown trace never downloads", async () => {
@@ -162,13 +162,12 @@ Deno.test("retired during calculation rejected; unknown trace never downloads", 
 });
 Deno.test("missing profile allowed, corrupt/mismatched source safely rejected", async () => {
   const { context, source } = fixture();
-  context.display_name = null;
   context.username = null;
   const response = await readDetail(context.trace_id, {
     context: async () => context,
     download: async () => source,
   }, new SummaryCache());
-  assert(response.display_name === null && response.username === null);
+  assert(!("display_name" in response) && response.username === null);
   for (
     const bad of [null, {}, { ...source, publish_id: "other" }, {
       ...source,
@@ -210,7 +209,7 @@ Deno.test("cache bounded/TTL, duplicate read coalescing, failed entry not cached
 Deno.test("RPC is server-only, active published predicate, minimal profile projection", async () => {
   const sql = await Deno.readTextFile(
     new URL(
-      "../../migrations/202610070001_planet_trace_detail_read.sql",
+      "../../migrations/202611050001_profile_planet_privacy.sql",
       import.meta.url,
     ),
   );
@@ -223,7 +222,7 @@ Deno.test("RPC is server-only, active published predicate, minimal profile proje
       sql.includes("s.current_generation"),
   );
   assert(
-    !sql.includes("p.email") && !sql.includes("insert into") &&
+    !sql.includes("p.email") && !sql.includes("p.display_name") && !sql.includes("insert into") &&
       !sql.includes("update public"),
   );
 });

@@ -17,7 +17,7 @@ import 'package:driveit_project/features/planet/models/planet_viewport.dart';
 
 const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const url = 'https://arwnbogcswisfesayosy.supabase.co';
+const url = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 const trace = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const viewport = PlanetViewport(40, 40.1, 29, 29.1, 12);
 void main() {
@@ -85,7 +85,7 @@ void main() {
     final lease = owner.lease;
     transport = MockClient((r) async {
       requests.add((path: r.url.path, token: r.headers['authorization']));
-      expect(r.url.host, 'arwnbogcswisfesayosy.supabase.co');
+      expect(r.url.host, 'aaaaaaaaaaaaaaaaaaaa.supabase.co');
       expect([
         '/rest/v1/rpc/read_planet_viewport',
         '/functions/v1/planet-trace-detail',
@@ -144,6 +144,7 @@ void main() {
       );
     });
     gateway = OwnerProfileGateway(
+      approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
       authClient: sdk,
       url: url,
       publicKey: 'sb_publishable_synthetic',
@@ -244,6 +245,7 @@ void main() {
       'wrong ${wrongProject ? 'project' : 'owner'} rejects before HTTP',
       () async {
         final wrong = OwnerProfileGateway(
+          approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
           authClient: sdk,
           url: wrongProject ? 'https://viqngnjfgknpxtoapzcg.supabase.co' : url,
           publicKey: 'sb_publishable_synthetic',

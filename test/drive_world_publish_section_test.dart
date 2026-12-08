@@ -13,6 +13,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/legacy_publish_fixture.dart';
 
 class _Gateway implements WorldPublishGateway {
+  String? username = 'yolcu';
+  bool usernameUnavailable = false;
+  @override
+  Future<String?> readPublicationUsername() async {
+    if (usernameUnavailable) throw StateError('offline');
+    return username;
+  }
+
   bool available = true;
   String? userId = 'auth-user';
   Map<String, dynamic>? row;
@@ -198,6 +206,7 @@ void main() {
       expect(find.textContaining('yalnızca tam sürüş içindir'), findsOneWidget);
       expect(find.textContaining('Kişisel bulut yedeği onayı'), findsOneWidget);
       expect(find.textContaining('özel kaynak deposuna'), findsOneWidget);
+      expect(find.textContaining('“@yolcu”'), findsOneWidget);
       await tester.tap(find.text('Vazgeç'));
       await tester.pumpAndSettle();
       expect(gateway.insertCalls, 0);
@@ -210,6 +219,26 @@ void main() {
       expect(uploader.calls, 1);
       expect(find.text('Yayın isteği alındı'), findsOneWidget);
       expect(button, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'blank username previews the public fallback; failed read can retry',
+    (tester) async {
+      final gateway = _Gateway()
+        ..username = '  '
+        ..usernameUnavailable = true;
+      await _show(tester, gateway);
+      final button = find.byKey(const ValueKey('drive_world_publish_button'));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Yayınla'), findsNothing);
+      expect(find.textContaining('ad alınamadı'), findsOneWidget);
+      gateway.usernameUnavailable = false;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('“DriveIt sürücüsü”'), findsOneWidget);
+      expect(gateway.insertCalls, 0);
     },
   );
 

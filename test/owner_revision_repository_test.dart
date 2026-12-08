@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:driveit_project/config/local_ownership_gate.dart';
+import 'package:driveit_project/services/account_deletion_runtime.dart';
 import 'package:driveit_project/services/gps_session_ownership.dart';
 import 'package:driveit_project/services/legacy_asset_transfer.dart';
 import 'package:driveit_project/services/legacy_claim_ledger.dart';
@@ -128,7 +129,8 @@ void main() {
   test(
     'legacy claim-ledger v1 upgrades additively and preserves completed claim',
     () async {
-      final path = '${root.path}/ledger-v1.sqlite';
+      final oldSupport = await Directory('${root.path}/old-install').create();
+      final path = '${oldSupport.path}/claims.sqlite';
       final old = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(
@@ -191,10 +193,9 @@ void main() {
         ),
       );
       await old.close();
-      final upgraded = await LegacyClaimLedger.open(
-        factory: databaseFactoryFfi,
-        path: path,
-      );
+      final (_, found) = await AccountDeletionRuntime.openLegacyErasureInputs(oldSupport, databaseFactoryFfi);
+      final upgraded = found!;
+      expect(await upgraded.db.getVersion(), 3);
       expect(await upgraded.completedForOwner(_ownerA), hasLength(1));
       expect(await upgraded.db.query('record_receipts'), hasLength(1));
       expect(await upgraded.db.query('asset_receipts'), hasLength(1));

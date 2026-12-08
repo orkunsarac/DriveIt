@@ -1,4 +1,4 @@
-/// Play Auth remains unavailable until a future reviewed code change.
+/// Play Auth requires the explicit artifact profile and a bound owner runtime.
 abstract final class PlayAuthRuntimePolicy {
   static bool permitsBootstrap({
     required String applicationId,

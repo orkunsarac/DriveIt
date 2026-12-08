@@ -1,0 +1,8 @@
+<h2>DriveIt parola sıfırlama</h2>
+{{ if eq .RedirectTo "com.osaracx.driveit://auth/callback" }}
+<p>İsteği başlattığın Android cihazında bu bağlantıyı aç. Bağlantı tek kullanımlıktır.</p>
+<p><a href="{{ .ConfirmationURL }}">Parolamı sıfırla</a></p>
+{{ else }}
+<p>Bu istekte desteklenen Android dönüş adresi bulunamadı. DriveIt uygulamasından yeniden başlat veya support@driveit.com.tr ile iletişime geç.</p>
+{{ end }}
+<p>Bu isteği sen başlatmadıysan işlem yapmana gerek yok. Parolanı veya bağlantıyı kimseyle paylaşma.</p>

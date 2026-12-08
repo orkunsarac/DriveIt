@@ -26,7 +26,7 @@ const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const sourceId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const snapshot = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const url = 'https://arwnbogcswisfesayosy.supabase.co';
+const url = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 String cursor(int n) =>
     base64Url.encode(utf8.encode('$snapshot:$n')).replaceAll('=', '');
 Future<void> _seedVerifiedDrive(
@@ -343,6 +343,7 @@ void main() {
         ownerId: lease.owner.userId!,
         requireCurrent: lease.requireCurrent,
         uploadGateway: OwnerProfileGateway(
+          approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
           authClient: sdk,
           url: project,
           publicKey: 'sb_publishable_synthetic',
@@ -373,6 +374,7 @@ void main() {
           requireCurrent: lease.requireCurrent,
           deletionEnabled: true,
           uploadGateway: OwnerProfileGateway(
+            approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
             authClient: sdk,
             url: url,
             publicKey: 'sb_publishable_synthetic',
@@ -576,6 +578,7 @@ void main() {
       ownerId: a,
       requireCurrent: lease.requireCurrent,
       uploadGateway: OwnerProfileGateway(
+        approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
         authClient: sdk,
         url: url,
         publicKey: 'sb_publishable_synthetic',

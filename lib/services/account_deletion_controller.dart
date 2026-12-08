@@ -7,6 +7,7 @@ enum AccountDeletionState {
   idle,
   pending,
   blockedPlanet,
+  localCleanupPending,
   completed,
   busy,
   failed,
@@ -29,6 +30,8 @@ class AccountDeletionController extends ChangeNotifier {
     required this.currentOwner,
     required this.guard,
     this.resumeGuard,
+    this.cleanCompletedOwner,
+    this.allowServerDeletion = true,
     required this.signOutLocal,
     required this.endpoint,
   });
@@ -42,7 +45,10 @@ class AccountDeletionController extends ChangeNotifier {
   /// callers must still bind the receipt to its endpoint and owner.
   final Future<void> Function(Future<void> Function())? resumeGuard;
   final Future<void> Function(String owner) signOutLocal;
+  /// Only invoked from verified completion or its encrypted recovery receipt.
+  final Future<void> Function(Map<String, dynamic> receipt)? cleanCompletedOwner;
   final String endpoint;
+  final bool allowServerDeletion;
   AccountDeletionState state = AccountDeletionState.idle;
   Future<void>? _flight;
   bool get busy => _flight != null;
@@ -62,7 +68,7 @@ class AccountDeletionController extends ChangeNotifier {
     required String password,
     required bool confirmed,
   }) => _single(() async {
-    if (!confirmed || password.isEmpty) {
+    if (!allowServerDeletion || !confirmed || password.isEmpty) {
       _set(AccountDeletionState.failed);
       return;
     }
@@ -95,6 +101,10 @@ class AccountDeletionController extends ChangeNotifier {
     }
     _validate(receipt, owner);
     _assertOwner(owner);
+    if (receipt['serverCompleted'] == true) {
+      await _finish(receipt);
+      return;
+    }
     // A previous request may already have committed and revoked Auth. Resume without re-requesting it.
     final previous = await send({...receipt, 'action': 'run'});
     if (previous.status != 403) {
@@ -124,7 +134,13 @@ class AccountDeletionController extends ChangeNotifier {
     final owner = receipt['owner'] as String;
     _validate(receipt, owner);
     _assertOwner(owner);
-    await _drain(receipt);
+    if (receipt['serverCompleted'] == true) {
+      await _finish(receipt);
+    } else if (!allowServerDeletion) {
+      _set(AccountDeletionState.pending);
+    } else {
+      await _drain(receipt);
+    }
   }, actionGuard: resumeGuard ?? guard);
   void _validate(Map<String, dynamic> r, String owner) {
     if (r['owner'] != owner ||
@@ -156,9 +172,12 @@ class AccountDeletionController extends ChangeNotifier {
       }
       switch (response.body['state']) {
         case 'completed':
-          await signOutLocal(_owner!);
-          await store.remove(_owner!);
-          _set(AccountDeletionState.completed);
+          // Persist the server's terminal response before any local work. A
+          // restart must not depend on the server's short-lived receipt still
+          // existing after the account has already been removed.
+          final completedReceipt = {...receipt, 'serverCompleted': true};
+          await store.write(completedReceipt);
+          await _finish(completedReceipt);
           return;
         case 'blocked_planet':
           _set(AccountDeletionState.blockedPlanet);
@@ -174,6 +193,22 @@ class AccountDeletionController extends ChangeNotifier {
           return;
       }
     }
+  }
+
+  Future<void> _finish(Map<String, dynamic> receipt) async {
+    final owner = receipt['owner'] as String;
+    _assertOwner(owner);
+    await signOutLocal(owner);
+    _assertOwner(owner);
+    if (receipt['serverCompleted'] != true) throw StateError('Missing completion');
+    final clean = cleanCompletedOwner;
+    if (clean == null) {
+      _set(AccountDeletionState.localCleanupPending);
+      return;
+    }
+    await clean(Map.unmodifiable(receipt));
+    await store.remove(owner);
+    _set(AccountDeletionState.completed);
   }
 
   Future<void> _single(

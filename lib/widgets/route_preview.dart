@@ -29,7 +29,7 @@ class RoutePainter extends CustomPainter {
 
     // Izgara
     final gridPaint = Paint()
-      ..color = Colors.grey.withOpacity(0.15)
+      ..color = Colors.grey.withValues(alpha: 0.15)
       ..strokeWidth = 1;
 
     const grid = 30.0;

@@ -6,6 +6,7 @@ import 'driveit_auth_callback.dart';
 import 'play_auth_runtime_policy.dart';
 import 'supabase_environment_policy.dart';
 import 'supabase_public_key_policy.dart';
+import 'play_release_profile.dart';
 
 /// Compile-time client configuration. Only the public publishable key belongs
 /// in a client app; secret/service-role keys must never be supplied here.
@@ -37,18 +38,22 @@ abstract final class SupabaseBootstrap {
 
   static bool get isInitialized => _initialized;
   static bool get isPlayPackage => _isPlayPackage;
+  static String _applicationId = 'com.osaracx.driveit';
+  static String get applicationId => _applicationId;
+  static bool get usesControlledAuth =>
+      _isPlayPackage || (_initialized && PlayReleaseProfile.selected);
 
-  // A later reviewed release must explicitly replace this closed gate.
-  // No synthetic build define can enable Play Auth in the current app.
-  static const playAuthEnabled = false;
+  // The default artifact remains closed. Only the validated release profile
+  // selects controlled Auth; Gradle and native package markers also agree.
+  static const playAuthEnabled = PlayReleaseProfile.selected;
 
   static FlutterAuthClientOptions get authOptions => FlutterAuthClientOptions(
     authFlowType: AuthFlowType.pkce,
     detectSessionInUriPredicate: DriveItAuthCallback.accepts,
   );
 
-  // Until controlled delivery/restore exists, even a future accidental gate
-  // change must not attach the SDK's automatic link or persistence handlers.
+  // Delivery, vault restore and refresh are coordinated by the owner runtime;
+  // SDK automatic handlers must remain off in both profile targets.
   static FlutterAuthClientOptions get playAuthOptions =>
       const FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
@@ -59,7 +64,7 @@ abstract final class SupabaseBootstrap {
 
   static Future<bool> initializeIfConfigured() async {
     if (_initialized) return true;
-    if (isIsolatedAndroidTest) {
+    if (isIsolatedAndroidTest && !PlayReleaseProfile.selected) {
       if (kDebugMode) {
         debugPrint(
           '[SUPABASE] Disabled in isolated Android integration tests.',
@@ -82,6 +87,22 @@ abstract final class SupabaseBootstrap {
         throw StateError('Supabase client key is not a publishable key');
       }
       final package = await PackageInfo.fromPlatform();
+      if (PlayReleaseProfile.name.isNotEmpty && !PlayReleaseProfile.selected) {
+        throw StateError('Unknown release profile');
+      }
+      if (PlayReleaseProfile.selected &&
+          !PlayReleaseProfile.permits(
+            profile: PlayReleaseProfile.name,
+            applicationId: package.packageName,
+            url: SupabaseConfig.url,
+            approvedRef: const String.fromEnvironment(
+              'DRIVEIT_APPROVED_PROD_PROJECT_REF',
+            ),
+            isolated: isIsolatedAndroidTest,
+            release: kReleaseMode,
+          )) {
+        throw StateError('Release profile target mismatch');
+      }
       if (!PlayAuthRuntimePolicy.permitsBootstrap(
         applicationId: package.packageName,
         playAuthEnabled: playAuthEnabled,
@@ -99,7 +120,9 @@ abstract final class SupabaseBootstrap {
       await Supabase.initialize(
         url: SupabaseConfig.url,
         publishableKey: SupabaseConfig.publishableKey,
-        authOptions: package.packageName == 'com.osaracx.driveit'
+        authOptions:
+            package.packageName == 'com.osaracx.driveit' ||
+                PlayReleaseProfile.selected
             ? playAuthOptions
             : authOptions,
         // Supabase's debug callback logger can include incoming URI details.
@@ -107,6 +130,7 @@ abstract final class SupabaseBootstrap {
         debug: false,
       );
       _isPlayPackage = package.packageName == 'com.osaracx.driveit';
+      _applicationId = package.packageName;
       _initialized = true;
       if (kDebugMode) debugPrint('[SUPABASE] Client initialized.');
       return true;

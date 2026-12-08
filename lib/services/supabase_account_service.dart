@@ -159,7 +159,7 @@ class SupabaseAccountService extends ChangeNotifier
   SupabaseClient Function()? _testRecoveryClientFactory;
   OwnerSessionVault? get _sessionVault =>
       _testSessionVault ??
-      (SupabaseBootstrap.isPlayPackage
+      (SupabaseBootstrap.usesControlledAuth
           ? OwnerSessionVault(const AndroidOwnerSessionStorage())
           : null);
   int? _profileEpoch;
@@ -167,7 +167,7 @@ class SupabaseAccountService extends ChangeNotifier
   Session? _observedPasswordRecoverySession;
 
   bool get _requiresScopedProfile =>
-      _testGateway != null || SupabaseBootstrap.isPlayPackage;
+      _testGateway != null || SupabaseBootstrap.usesControlledAuth;
 
   OwnerProfileGateway _profileGateway(SupabaseClient client) {
     final injected = _testGateway;
@@ -178,7 +178,8 @@ class SupabaseAccountService extends ChangeNotifier
       authClient: client,
       url: SupabaseConfig.url,
       publicKey: SupabaseConfig.publishableKey,
-      applicationId: 'com.osaracx.driveit',
+      applicationId: SupabaseBootstrap.applicationId,
+      strictDev: !SupabaseBootstrap.isPlayPackage,
       approvedOwner: () => owner.lease.owner.userId,
       approvedEpoch: () => owner.epoch,
       isLeaseCurrent: (epoch) {
@@ -251,7 +252,9 @@ class SupabaseAccountService extends ChangeNotifier
   OwnerProfileGateway requirePlanetReadGateway() {
     final client = _client;
     final lease = _controlledOwner?.lease;
-    if (!SupabaseBootstrap.isPlayPackage || client == null || lease == null) {
+    if (!SupabaseBootstrap.usesControlledAuth ||
+        client == null ||
+        lease == null) {
       throw StateError('Planet owner context unavailable');
     }
     lease.requireCurrent();
@@ -259,7 +262,8 @@ class SupabaseAccountService extends ChangeNotifier
       authClient: client,
       url: SupabaseConfig.url,
       publicKey: SupabaseConfig.publishableKey,
-      applicationId: 'com.osaracx.driveit',
+      applicationId: SupabaseBootstrap.applicationId,
+      strictDev: !SupabaseBootstrap.isPlayPackage,
       approvedOwner: () => lease.owner.userId,
       approvedEpoch: () => lease.epoch,
       isLeaseCurrent: (epoch) => epoch == lease.epoch && lease.isCurrent,
@@ -274,7 +278,7 @@ class SupabaseAccountService extends ChangeNotifier
   }) {
     final client = _client;
     final owner = _controlledOwner;
-    if (!SupabaseBootstrap.isPlayPackage ||
+    if (!SupabaseBootstrap.usesControlledAuth ||
         client == null ||
         owner == null ||
         !identical(owner.lease, lease) ||
@@ -288,7 +292,8 @@ class SupabaseAccountService extends ChangeNotifier
       authClient: client,
       url: SupabaseConfig.url,
       publicKey: SupabaseConfig.publishableKey,
-      applicationId: 'com.osaracx.driveit',
+      applicationId: SupabaseBootstrap.applicationId,
+      strictDev: !SupabaseBootstrap.isPlayPackage,
       approvedOwner: () => lease.owner.userId,
       approvedEpoch: () => lease.epoch,
       isLeaseCurrent: (epoch) => epoch == lease.epoch && lease.isCurrent,
@@ -368,7 +373,7 @@ class SupabaseAccountService extends ChangeNotifier
 
   Future<T> _identityChange<T>(Future<T> Function() action) {
     if (!PlayAuthRuntimePolicy.permitsIdentityChange(
-      isPlay: SupabaseBootstrap.isPlayPackage,
+      isPlay: SupabaseBootstrap.usesControlledAuth,
       ownerBound: _controlledOwner != null,
     )) {
       throw StateError('Play Auth owner runtime unavailable');
@@ -420,7 +425,7 @@ class SupabaseAccountService extends ChangeNotifier
     if (owner == null || !owner.gate.enabled) {
       throw StateError('Safe account deletion owner runtime unavailable');
     }
-    if (SupabaseBootstrap.isPlayPackage) {
+    if (SupabaseBootstrap.usesControlledAuth) {
       final lease = requireAccountDeletionLease();
       await owner.authorizeIdentityChange(() async {
         lease.requireCurrent();
@@ -434,12 +439,20 @@ class SupabaseAccountService extends ChangeNotifier
     await owner.authorizeIdentityChange(action);
   }
 
+  Future<void> withDeletedOwnerClosed(String owner, Future<void> Function() action) {
+    final runtime = _controlledOwner;
+    if (runtime == null) throw StateError('Owner runtime unavailable');
+    return runtime.withDeletedOwnerClosed(owner, action);
+  }
+
   /// Captures the only Play owner context allowed to start a destructive
   /// request. Receipt-only recovery deliberately does not use this method.
   LocalOwnerLease requireAccountDeletionLease([String? expectedOwner]) {
     final client = _client;
     final owner = _controlledOwner;
-    if (!SupabaseBootstrap.isPlayPackage || client == null || owner == null) {
+    if (!SupabaseBootstrap.usesControlledAuth ||
+        client == null ||
+        owner == null) {
       throw StateError('Play account deletion owner unavailable');
     }
     final lease = owner.lease;
@@ -462,7 +475,7 @@ class SupabaseAccountService extends ChangeNotifier
   }) {
     final owner = _controlledOwner;
     final client = _client;
-    if (!SupabaseBootstrap.isPlayPackage ||
+    if (!SupabaseBootstrap.usesControlledAuth ||
         owner == null ||
         client == null ||
         !identical(owner.lease, lease) ||
@@ -475,7 +488,8 @@ class SupabaseAccountService extends ChangeNotifier
       authClient: client,
       url: SupabaseConfig.url,
       publicKey: SupabaseConfig.publishableKey,
-      applicationId: 'com.osaracx.driveit',
+      applicationId: SupabaseBootstrap.applicationId,
+      strictDev: !SupabaseBootstrap.isPlayPackage,
       approvedOwner: () => lease.owner.userId,
       approvedEpoch: () => lease.epoch,
       isLeaseCurrent: (epoch) => epoch == lease.epoch && lease.isCurrent,
@@ -862,7 +876,7 @@ class SupabaseAccountService extends ChangeNotifier
   SupabaseClient _newRecoveryClient() {
     final factory = _testRecoveryClientFactory;
     if (factory != null) return factory();
-    if (!SupabaseConfig.isConfigured || !SupabaseBootstrap.isPlayPackage) {
+    if (!SupabaseConfig.isConfigured || !SupabaseBootstrap.usesControlledAuth) {
       throw const AccountServiceException.unavailable();
     }
     return SupabaseClient(

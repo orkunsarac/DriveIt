@@ -15,12 +15,16 @@ class OwnerProfileGateway {
     required this.approvedEpoch,
     required this.isLeaseCurrent,
     this.strictDev = false,
+    this.approvedProdProjectRef = const String.fromEnvironment(
+      'DRIVEIT_APPROVED_PROD_PROJECT_REF',
+    ),
     this.transport,
   });
 
   final SupabaseClient authClient;
   final String url, publicKey, applicationId;
   final bool strictDev;
+  final String approvedProdProjectRef;
   final String? Function() approvedOwner;
   final int Function() approvedEpoch;
   final bool Function(int) isLeaseCurrent;
@@ -35,6 +39,7 @@ class OwnerProfileGateway {
             applicationId: applicationId,
             url: url,
             strictDev: strictDev,
+            approvedProdProjectRef: approvedProdProjectRef,
           ) &&
           uid != null &&
           session?.user.id == uid &&
@@ -51,6 +56,7 @@ class OwnerProfileGateway {
           applicationId: applicationId,
           url: url,
           strictDev: strictDev,
+          approvedProdProjectRef: approvedProdProjectRef,
         )) {
       throw StateError('Unapproved data project');
     }

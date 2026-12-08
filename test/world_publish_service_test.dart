@@ -7,6 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/legacy_publish_fixture.dart';
 
 class _FakeGateway implements WorldPublishGateway {
+  @override
+  Future<String?> readPublicationUsername() async => null;
+
   bool available = true;
   String? userId = 'auth-user';
   Map<String, dynamic>? insertedPayload;

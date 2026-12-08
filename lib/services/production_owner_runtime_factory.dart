@@ -23,6 +23,7 @@ import 'owner_session_vault.dart';
 import 'supabase_owner_drive_sync_adapter.dart';
 import 'owner_profile_gateway.dart';
 import '../config/supabase_environment_policy.dart';
+import '../config/play_release_profile.dart';
 import 'account_drive_transfer.dart';
 import 'legacy_drive_transfer_source.dart';
 import 'android_device_archive_authorizer.dart';
@@ -61,19 +62,20 @@ class ProductionOwnerRuntimeDependencies {
 /// and an authenticated backend capability check; normal builds leave it off.
 abstract final class ProductionOwnerRuntimeFactory {
   /// Leave false until the matching backend is deployed and accepted.
-  static const accountSyncEnabled = bool.fromEnvironment(
-    'DRIVEIT_ACCOUNT_SYNC_ENABLED',
-  );
+  static const accountSyncEnabled =
+      PlayReleaseProfile.selected ||
+      bool.fromEnvironment('DRIVEIT_ACCOUNT_SYNC_ENABLED');
 
   /// Separate rollout opt-in; M1-only builds and Guest never gain cloud delete.
   static const accountDeletionEnabled =
       accountSyncEnabled &&
-      bool.fromEnvironment('DRIVEIT_ACCOUNT_DELETE_ENABLED');
+      (PlayReleaseProfile.selected ||
+          bool.fromEnvironment('DRIVEIT_ACCOUNT_DELETE_ENABLED'));
 
   /// Keep disabled until M4 migration/Realtime security is deployed and accepted.
-  static const accountGroupDriveEnabled = bool.fromEnvironment(
-    'DRIVEIT_GROUP_DRIVE_ENABLED',
-  );
+  static const accountGroupDriveEnabled =
+      !PlayReleaseProfile.selected &&
+      bool.fromEnvironment('DRIVEIT_GROUP_DRIVE_ENABLED');
   static Future<ProductionOwnerRuntimeDependencies> create() async {
     if (!LocalOwnershipGate.production.enabled ||
         !LocalOwnershipGate.localProductionActivation) {
@@ -84,6 +86,9 @@ abstract final class ProductionOwnerRuntimeFactory {
     final guestOwner = await DeviceGuestOwnerIdentity.loadOrCreate(support);
     final descriptor = await OwnedForegroundBootstrap.prepareForProduction();
     final hasCloudAuth = await SupabaseBootstrap.initializeIfConfigured();
+    if (PlayReleaseProfile.selected && !hasCloudAuth) {
+      throw StateError('Release Auth bootstrap unavailable');
+    }
     final auth = hasCloudAuth
         ? SupabaseLocalOwnerAuth(Supabase.instance.client)
         : const UnavailableCloudOwnerAuth();
@@ -112,7 +117,7 @@ abstract final class ProductionOwnerRuntimeFactory {
 
     final dependencies = ControlledOwnershipDependencies(
       restoreAuth: () async => auth,
-      restoreSession: hasCloudAuth && SupabaseBootstrap.isPlayPackage
+      restoreSession: hasCloudAuth && SupabaseBootstrap.usesControlledAuth
           ? (owner) => restoreVerifiedOwnerSession(
               owner: owner,
               client: Supabase.instance.client,
@@ -140,9 +145,7 @@ abstract final class ProductionOwnerRuntimeFactory {
               final play = SupabaseBootstrap.isPlayPackage;
               if (!hasCloudAuth ||
                   !SupabaseEnvironmentPolicy.permits(
-                    applicationId: play
-                        ? 'com.osaracx.driveit'
-                        : 'com.example.driveit_project',
+                    applicationId: SupabaseBootstrap.applicationId,
                     url: SupabaseConfig.url,
                     strictDev: !play,
                   ) ||
@@ -154,13 +157,14 @@ abstract final class ProductionOwnerRuntimeFactory {
                 ownerId: lease.owner.userId!,
                 requireCurrent: lease.requireCurrent,
                 deletionEnabled: accountDeletionEnabled,
-                uploadGateway: !play
+                uploadGateway: !SupabaseBootstrap.usesControlledAuth
                     ? null
                     : OwnerProfileGateway(
                         authClient: Supabase.instance.client,
                         url: SupabaseConfig.url,
                         publicKey: SupabaseConfig.publishableKey,
-                        applicationId: 'com.osaracx.driveit',
+                        applicationId: SupabaseBootstrap.applicationId,
+                        strictDev: !play,
                         approvedOwner: () => lease.owner.userId,
                         approvedEpoch: () => lease.epoch,
                         isLeaseCurrent: (epoch) =>

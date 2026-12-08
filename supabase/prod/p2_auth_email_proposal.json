@@ -1,0 +1,36 @@
+{
+  "status": "proposal-not-applied",
+  "projectRef": "arwnbogcswisfesayosy",
+  "smtp": {
+    "host": "smtp.resend.com",
+    "port": 465,
+    "tlsMode": "implicit-tls",
+    "username": "resend",
+    "senderEmail": "noreply@driveit.com.tr",
+    "senderName": "DriveIt",
+    "credentialInput": "interactive-hidden-memory-only",
+    "requiredKeyPermission": "sending_access",
+    "requiredKeyDomain": "driveit.com.tr"
+  },
+  "auth": {
+    "siteUrl": "https://driveit.com.tr",
+    "redirectAllowlist": ["com.osaracx.driveit://auth/callback"],
+    "disableSignup": true,
+    "emailConfirmationRequired": true,
+    "automaticSdkRefresh": false,
+    "automaticSdkCallback": false,
+    "groupDriveEnabled": false,
+    "playAuthEnabled": false,
+    "playSyncEnabled": false,
+    "workerSchedulingEnabled": false
+  },
+  "proposedLimitsNotApplied": {
+    "emailPerHour": 30,
+    "sameRecipientCooldownSeconds": 60,
+    "resendFreePerDay": 100,
+    "resendFreePerMonth": 3000,
+    "liveTestEmailBudget": 4
+  },
+  "verifiedLiveConfiguration": false,
+  "liveEmailAcceptancePassed": false
+}

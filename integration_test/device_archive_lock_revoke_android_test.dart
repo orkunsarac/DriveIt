@@ -224,9 +224,10 @@ void main() {
         }
       });
       expect(lockedState, isNotNull, reason: 'screen-lock lifecycle not observed');
-      expect(context!.isCurrent, isFalse);
+      final lockedRevokedContext = context;
+      expect(lockedRevokedContext.isCurrent, isFalse);
       expect(
-        () => context!.drive('synthetic-lock-revoke'),
+        () => lockedRevokedContext.drive('synthetic-lock-revoke'),
         throwsStateError,
       );
       debugPrint('DRIVEIT_ARCHIVE_TEST4:context_revoked_while_locked:$lockedState');
@@ -246,9 +247,10 @@ void main() {
       }
       await tester.pump();
 
-      expect(context!.isCurrent, isFalse);
+      final resumedRevokedContext = context;
+      expect(resumedRevokedContext.isCurrent, isFalse);
       expect(
-        () => context!.drive('synthetic-lock-revoke'),
+        () => resumedRevokedContext.drive('synthetic-lock-revoke'),
         throwsStateError,
       );
       expect(

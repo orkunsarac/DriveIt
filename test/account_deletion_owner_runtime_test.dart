@@ -16,7 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _uidA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _uidB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const _project = 'https://arwnbogcswisfesayosy.supabase.co';
+const _project = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
 const _key = 'sb_publishable_synthetic';
 
 void main() {
@@ -36,8 +36,8 @@ void main() {
           confirmed: true,
         );
 
-        expect(fixture.controller.state, AccountDeletionState.completed);
-        expect(fixture.receipts.value, isNull);
+        expect(fixture.controller.state, AccountDeletionState.localCleanupPending);
+        expect(fixture.receipts.value?['serverCompleted'], true);
         expect(fixture.signedOut, [_uidA]);
         expect(fixture.requestBodies.single['expectedOwner'], _uidA);
         expect(fixture.requestBodies.single['password'], 'synthetic-password');
@@ -158,10 +158,10 @@ void main() {
 
         await fixture.controller.resume();
 
-        expect(fixture.controller.state, AccountDeletionState.completed);
+        expect(fixture.controller.state, AccountDeletionState.localCleanupPending);
         expect(fixture.runAuth, [null]);
         expect(fixture.requestBodies, isEmpty);
-        expect(fixture.receipts.value, isNull);
+        expect(fixture.receipts.value?['serverCompleted'], true);
         expect(fixture.signedOut, isEmpty);
       } finally {
         await fixture.close();
@@ -186,10 +186,10 @@ void main() {
 
         final restartedController = fixture.makeController();
         await restartedController.resume();
-        expect(restartedController.state, AccountDeletionState.completed);
+        expect(restartedController.state, AccountDeletionState.localCleanupPending);
         expect(fixture.runAuth, hasLength(5));
         expect(fixture.runAuth, everyElement(isNull));
-        expect(fixture.receipts.value, isNull);
+        expect(fixture.receipts.value?['serverCompleted'], true);
         expect(fixture.signedOut, [_uidA]);
       } finally {
         await fixture.close();
@@ -267,6 +267,7 @@ void main() {
     final fixture = await _DeletionFixture.create();
     try {
       final wrong = OwnerScopedAccountDeletionTransport(
+        approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
         endpoint: 'https://viqngnjfgknpxtoapzcg.supabase.co',
         publicKey: _key,
         applicationId: 'com.osaracx.driveit',
@@ -365,6 +366,7 @@ class _DeletionFixture {
   http.Client get receiptClient => mock.client;
 
   OwnerProfileGateway get gateway => OwnerProfileGateway(
+    approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
     authClient: sdk,
     url: _project,
     publicKey: _key,
@@ -377,6 +379,7 @@ class _DeletionFixture {
 
   OwnerScopedAccountDeletionTransport get transport =>
       OwnerScopedAccountDeletionTransport(
+        approvedProdProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
         endpoint: _project,
         publicKey: _key,
         applicationId: 'com.osaracx.driveit',

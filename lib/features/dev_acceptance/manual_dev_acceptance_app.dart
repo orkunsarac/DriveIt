@@ -123,9 +123,13 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
   String? _remoteSourceIdentity;
   String? _remoteIntentId;
   bool _officialDownloadVerified = false;
+  SupabaseClient? _d4B;
+  String? _d4A;
+  String? _d4Username;
 
   @override
   void dispose() {
+    _d4B?.dispose();
     _keyController.dispose();
     _emailA.dispose();
     _passwordA.dispose();
@@ -218,58 +222,19 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
     });
   }
 
-  Future<String> _restoreVault({bool reportMissingAsPass = false}) async {
-    final client = _requireClient;
-    final stored = await _vault.load();
-    if (stored == null) return 'secure_vault_empty';
-    if (client.auth.currentSession != null) {
-      _setActiveOwner(null);
-      await client.auth.signOut(scope: SignOutScope.local);
-    }
-    if (stored.expiresAt == null) throw StateError('stored_expiry_missing');
-
-    Session candidate = stored;
-    if (stored.isExpired ||
-        stored.expiresAt! <=
-            DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60) {
-      final response = await client.auth.refreshSession(stored.refreshToken);
-      candidate =
-          response.session ?? (throw StateError('refresh_session_missing'));
-      if (candidate.user.id != stored.user.id) {
-        await client.auth.signOut(scope: SignOutScope.local);
-        throw StateError('refresh_owner_mismatch');
-      }
-    }
-
-    // Ask Auth to verify the candidate with the DEV server before installing a
-    // recovered session or enabling any owner-scoped operation.
-    final verified = await client.auth.getUser(candidate.accessToken);
-    if (verified.user?.id != stored.user.id ||
-        verified.user?.isAnonymous != false ||
-        client.auth.currentSession?.user.id != stored.user.id &&
-            candidate != stored) {
-      await client.auth.signOut(scope: SignOutScope.local);
-      throw StateError('server_owner_verification_failed');
-    }
-    if (client.auth.currentSession == null) {
-      final recovered = await client.auth.recoverSession(
-        jsonEncode(candidate.copyWith(user: verified.user!).toJson()),
-      );
-      if (recovered.session?.user.id != stored.user.id) {
-        await client.auth.signOut(scope: SignOutScope.local);
-        throw StateError('session_recovery_mismatch');
-      }
-    }
-    final active = client.auth.currentSession;
-    if (active?.user.id != stored.user.id ||
-        active?.accessToken != candidate.accessToken ||
-        active?.refreshToken != candidate.refreshToken) {
-      await client.auth.signOut(scope: SignOutScope.local);
-      throw StateError('recovered_session_changed');
-    }
-    final verifiedSession = candidate.copyWith(user: verified.user!);
-    await _vault.save(verifiedSession);
-    _setActiveOwner(stored.user.id);
+  Future<String> _restoreVault({
+    bool reportMissingAsPass = false,
+    String? expectedOwner,
+  }) async {
+    _setActiveOwner(null);
+    final uid = await ManualDevSessionChecks.restoreVerified(
+      client: _requireClient,
+      vault: _vault,
+      expectedOwner: expectedOwner,
+      onStage: (stage) => _record('Restore: $stage', 'PASS', stage),
+    );
+    if (uid == null) return 'secure_vault_empty';
+    _setActiveOwner(uid);
     if (!reportMissingAsPass) {
       _record('Güvenli oturum restore', 'PASS', 'server_owner_verified');
     }
@@ -383,18 +348,63 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
       if (intentId == null || !_officialDownloadVerified) {
         throw StateError('a_official_download_required');
       }
+      final path = ManualDevSessionChecks.stagingPath(uidA, intentId);
+      _record(
+        '4d phase8-drive-staging path contract',
+        'PASS',
+        'path_sha256_${sha256.convert(utf8.encode(path)).toString().substring(0, 16)}',
+      );
       try {
         await _requireClient.storage
             .from(SupabaseOwnerDriveSyncAdapter.bucket)
-            .download('$uidA/$intentId/envelope.json');
+            .download(path);
         throw StateError('account_a_storage_object_visible_to_b');
       } on StorageException catch (error) {
-        if (!ManualDevSessionChecks.storageDenied(
+        final diagnosis = ManualDevSessionChecks.storageDiagnosis(error);
+        var accepted = ManualDevSessionChecks.storageDenied(
           error,
           officialDownloadVerified: _officialDownloadVerified,
-        )) {
-          rethrow;
+        );
+        if (!accepted && diagnosis.kind == 'object_missing_or_hidden') {
+          final missingPath = ManualDevSessionChecks.stagingPath(
+            uidA,
+            DriveSourceProvenance.newUuidV4(),
+          );
+          try {
+            await _requireClient.storage
+                .from(SupabaseOwnerDriveSyncAdapter.bucket)
+                .download(missingPath);
+            throw StateError('missing_control_unexpectedly_readable');
+          } on StorageException catch (missingError) {
+            _requireOwner(uidB);
+            accepted = ManualDevSessionChecks.maskedIsolationVerified(
+              existingResponse: error,
+              missingResponse: missingError,
+              officialDownloadVerified: _officialDownloadVerified,
+              verifiedOwner: uidA,
+              requestingOwner: uidB,
+              verifiedPath: ManualDevSessionChecks.stagingPath(uidA, intentId),
+              requestedPath: path,
+              missingPath: missingPath,
+            );
+            _record(
+              '4d missing-object negative control',
+              accepted ? 'PASS' : 'FAIL',
+              ManualDevSessionChecks.storageDiagnosis(missingError).diagnostic,
+            );
+          }
         }
+        _record(
+          '4d Storage response diagnosis',
+          accepted ? 'PASS' : 'FAIL',
+          diagnosis.diagnostic,
+        );
+        if (!accepted) rethrow;
+        _record(
+          '4d verified existing object hidden from B',
+          'PASS',
+          'official_a_hash_b_denied_missing_control',
+        );
       }
     });
   }
@@ -748,9 +758,10 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
       _setActiveOwner(null);
       final password = _passwordA.text;
       _passwordA.clear();
-      final response = await client.auth.signInWithPassword(
-        email: _emailA.text.trim(),
-        password: password,
+      final response = await _authStep(
+        '5a A yeniden giriş',
+        _emailA.text.trim(),
+        password,
       );
       final session = response.session;
       if (response.user == null ||
@@ -758,7 +769,16 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
           response.user!.id != _accountAOwner) {
         throw StateError('account_a_reauth_mismatch');
       }
-      await _vault.save(session);
+      _record('5a A yeniden giriş', 'PASS', 'server_login_verified');
+      await _step('5b secure vault write/read', () async {
+        await _vault.save(session);
+        final read = await _vault.load();
+        if (read?.accessToken != session.accessToken ||
+            read?.refreshToken != session.refreshToken ||
+            read?.user.id != session.user.id) {
+          throw StateError('vault_roundtrip_failed');
+        }
+      });
       _setActiveOwner(null);
       _client = await ManualDevSessionChecks.recreate(
         client,
@@ -768,17 +788,284 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
           authOptions: const AuthClientOptions(autoRefreshToken: false),
         ),
       );
+      _record('5c SDK recreation', 'PASS', 'disposed_without_logout');
       try {
-        await _restoreVault();
+        await _restoreVault(expectedOwner: _accountAOwner);
         if (_activeOwner != _accountAOwner) {
           throw StateError('account_a_restore_mismatch');
         }
         return 'fresh_sdk_server_verified_owner_a';
       } catch (_) {
         _setActiveOwner(null);
+        final failed = _client;
+        if (failed != null) {
+          _client = await ManualDevSessionChecks.recreate(
+            failed,
+            () => SupabaseClient(
+              _devUrl,
+              _publishableKey!,
+              authOptions: const AuthClientOptions(autoRefreshToken: false),
+            ),
+          );
+        }
         rethrow;
       }
     });
+  }
+
+  Future<void> _d4Check(String label, Future<void> Function() action) async {
+    try {
+      await action().timeout(const Duration(seconds: 45));
+      _record(label, 'PASS', 'verified');
+    } catch (error) {
+      _record(label, 'FAIL', _safeCode(error));
+    }
+  }
+
+  Future<void> _d4Profiles() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    for (final label in ['D4 A profil', 'D4 A → B profil', 'D4 B → A profil']) {
+      _record(label, 'PENDING', 'user_session_required');
+    }
+    try {
+      final a = _requireClient;
+      final owner = _activeOwner;
+      if (owner == null || (await a.auth.getUser()).user?.id != owner) return;
+      _d4A = owner;
+      final profile = await a
+          .from('profiles')
+          .select('id,username')
+          .eq('id', owner)
+          .single();
+      if (profile['id'] != owner) throw const FormatException();
+      _d4Username = profile['username'] as String?;
+      _record('D4 A profil', 'PASS', 'live_owner_read');
+      if (_emailB.text.trim().isEmpty || _passwordB.text.isEmpty) return;
+      final b = SupabaseClient(
+        _devUrl,
+        _publishableKey!,
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      await _d4B?.dispose();
+      _d4B = b;
+      final password = _passwordB.text;
+      _passwordB.clear();
+      final login = await b.auth.signInWithPassword(
+        email: _emailB.text.trim(),
+        password: password,
+      );
+      final other = login.user?.id;
+      if (other == null || other == owner || login.user!.isAnonymous) {
+        throw const FormatException();
+      }
+      await _d4Check('D4 A → B profil', () async {
+        if ((await a.auth.getUser()).user?.id != owner) {
+          throw const FormatException();
+        }
+        final rows = await a.from('profiles').select().eq('id', other);
+        if (rows.isNotEmpty) throw const FormatException();
+      });
+      await _d4Check('D4 B → A profil', () async {
+        if ((await b.auth.getUser()).user?.id != other) {
+          throw const FormatException();
+        }
+        await b.from('profiles').select('id').eq('id', other).single();
+        final rows = await b.from('profiles').select().eq('id', owner);
+        if (rows.isNotEmpty) throw const FormatException();
+      });
+    } catch (error) {
+      _record('D4 profil isteği', 'FAIL', _safeCode(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _d4Planet() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    for (final label in [
+      'D4 B A yayınını okur',
+      'D4 takma ad',
+      'D4 özel alanlar',
+      'D4 eksik iz',
+      'D4 yayınlanmamış iz',
+    ]) {
+      _record(label, 'PENDING', 'verified_fixture_required');
+    }
+    try {
+      final b = _d4B;
+      final owner = _d4A;
+      if (b == null || owner == null || _activeOwner != owner) return;
+      final other = (await b.auth.getUser()).user;
+      if (other == null || other.id == owner) return;
+      await _d4Check('D4 eksik iz', () async {
+        try {
+          await b.functions.invoke(
+            'planet-trace-detail',
+            body: {
+              'trace_id': md5
+                  .convert(
+                    utf8.encode(
+                      'd4-missing-${DateTime.now().microsecondsSinceEpoch}',
+                    ),
+                  )
+                  .toString(),
+            },
+          );
+          {
+            throw const FormatException();
+          }
+        } on FunctionException catch (error) {
+          if (error.status != 410 ||
+              error.details is! Map ||
+              error.details['error_code'] != 'trace_retired' ||
+              (error.details as Map).keys.any(
+                (key) => key != 'ok' && key != 'error_code',
+              )) {
+            rethrow;
+          }
+        }
+      });
+      // Only user-visible owner provenance can authorize a fixture for this test.
+      final unpublished = await _requireClient
+          .from('world_publishes')
+          .select('id')
+          .eq('user_id', owner)
+          .neq('status', 'published');
+      if (unpublished.isNotEmpty) {
+        final privateTraces = await _requireClient
+            .from('world_active_world_traces')
+            .select('trace_id')
+            .inFilter(
+              'source_publish_id',
+              unpublished.map((p) => p['id']).toList(),
+            )
+            .limit(1);
+        if (privateTraces.isNotEmpty) {
+          await _d4Check('D4 yayınlanmamış iz', () async {
+            final privateId = md5
+                .convert(utf8.encode(privateTraces.first['trace_id'] as String))
+                .toString();
+            try {
+              await b.functions.invoke(
+                'planet-trace-detail',
+                body: {'trace_id': privateId},
+              );
+              {
+                throw const FormatException();
+              }
+            } on FunctionException catch (error) {
+              if (error.status != 410 ||
+                  error.details is! Map ||
+                  error.details['error_code'] != 'trace_retired' ||
+                  (error.details as Map).keys.any(
+                    (key) => key != 'ok' && key != 'error_code',
+                  )) {
+                rethrow;
+              }
+            }
+          });
+        }
+      }
+      final publishes = await _requireClient
+          .from('world_publishes')
+          .select('id')
+          .eq('user_id', owner)
+          .eq('status', 'published');
+      if (publishes.isEmpty) return;
+      final state = await _requireClient
+          .from('world_active_world_state')
+          .select('current_generation')
+          .eq('singleton', true)
+          .single();
+      final traces = await _requireClient
+          .from('world_active_world_traces')
+          .select(
+            'trace_id,source_publish_id,active_from_generation,active_to_generation',
+          )
+          .inFilter('source_publish_id', publishes.map((p) => p['id']).toList())
+          .lte('active_from_generation', state['current_generation']);
+      final active = traces.where(
+        (t) =>
+            t['active_to_generation'] == null ||
+            (t['active_to_generation'] as num) >
+                (state['current_generation'] as num),
+      );
+      if (active.isEmpty) return;
+      final id = md5
+          .convert(utf8.encode(active.first['trace_id'] as String))
+          .toString();
+      final response = await b.functions.invoke(
+        'planet-trace-detail',
+        body: {'trace_id': id},
+      );
+      if (response.status != 200 ||
+          response.data is! Map ||
+          response.data['ok'] != true ||
+          response.data['trace_id'] != id) {
+        throw const FormatException();
+      }
+      _record('D4 B A yayınını okur', 'PASS', 'live_edge_response');
+      await _d4Check('D4 takma ad', () async {
+        if (response.data['username'] != _d4Username) {
+          throw const FormatException();
+        }
+      });
+      await _d4Check('D4 özel alanlar', () async {
+        const allowed = {
+          'ok',
+          'trace_id',
+          'generation',
+          'username',
+          'ownership_distance_meters',
+          'drive_date',
+          'distance_meters',
+          'duration_seconds',
+          'average_speed_kmh',
+          'maximum_speed_kmh',
+          'score',
+        };
+        final data = response.data as Map;
+        if (data.keys.any((key) => !allowed.contains(key))) {
+          throw const FormatException();
+        }
+        void inspect(dynamic value) {
+          if (value is Map) {
+            for (final entry in value.entries) {
+              if (RegExp(
+                r'display_name|email|user_id|auth_uid|owner_id|profile|source_path',
+                caseSensitive: false,
+              ).hasMatch(entry.key.toString())) {
+                {
+                  throw const FormatException();
+                }
+              }
+              inspect(entry.value);
+            }
+          } else if (value is List) {
+            for (final item in value) {
+              inspect(item);
+            }
+          } else if (value is String &&
+              (value.contains(owner) ||
+                  value.contains(other.id) ||
+                  value.contains('@') && value != data['username'])) {
+            {
+              throw const FormatException();
+            }
+          }
+        }
+
+        inspect(data);
+      });
+    } on PostgrestException catch (error) {
+      _record('D4 yayın kanıtı', 'PENDING', _safeCode(error));
+    } catch (error) {
+      _record('D4 Planet isteği', 'FAIL', _safeCode(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _run(String label, Future<String> Function() operation) async {
@@ -960,6 +1247,20 @@ class _ManualDevAcceptanceScreenState extends State<ManualDevAcceptanceScreen> {
             onPressed: _logout,
           ),
           const SizedBox(height: 16),
+          _section('D4 — Profil A/B İzolasyonu'),
+          _action(
+            'D4 profil kontrollerini çalıştır',
+            icon: Icons.security,
+            enabled: clientReady && _activeOwner != null,
+            onPressed: _d4Profiles,
+          ),
+          _section('D4 — Planet Detay Gizliliği'),
+          _action(
+            'D4 Planet kontrollerini çalıştır',
+            icon: Icons.public,
+            enabled: clientReady && _d4B != null,
+            onPressed: _d4Planet,
+          ),
           _section('Sonuçlar'),
           if (_outcomes.isEmpty) const Text('Henüz test çalıştırılmadı.'),
           for (final entry in _outcomes.entries.toList().reversed)

@@ -239,7 +239,7 @@ Deno.test('account deletion: Auth audit subject erasure preserves a different ac
  check((await request(a,r)).status===202,'request');
  const done=await call({...r,action:'run'});check(done.status===200&&done.body.state==='completed','Auth audit erasure confirmed before complete');
  check(await sql(`select count(*) from auth.audit_log_entries where id='${ownLog}';`)==='0','own IP/actor log erased');
- check(await sql(`select (payload->>'actor_id'='${b.id}') and payload->'traits' is null from auth.audit_log_entries where id='${otherActor}';`)==='t','B actor preserved, A traits removed');
+ check(await sql(`select (payload->>'actor_id'='${b.id}') and coalesce((payload->'traits')::jsonb,'{}'::jsonb)='{}'::jsonb from auth.audit_log_entries where id='${otherActor}';`)==='t','B actor preserved, A target fields removed');
  check(await sql(`select payload->>'actor_id' is null and payload->'traits'->>'user_id'='${b.id}' and ip_address='' from auth.audit_log_entries where id='${otherTarget}';`)==='t','B target preserved, A actor/IP removed');
  check(await sql(`select owner_email is null from public.account_deletion_jobs where id='${r.requestId}';`)==='t','transient subject email cleared');
 }));

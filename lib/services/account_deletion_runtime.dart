@@ -1,13 +1,25 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_bootstrap.dart';
+import '../config/play_release_profile.dart';
 import '../config/supabase_environment_policy.dart';
 import '../config/supabase_public_key_policy.dart';
 import 'account_deletion_controller.dart';
 import 'owner_profile_gateway.dart';
 import 'supabase_account_service.dart';
+import 'account_local_erasure.dart';
+import 'owned_foreground_bootstrap.dart';
+import 'gps_session_store.dart';
+import 'gps_session_ownership.dart';
+import 'legacy_claim_ledger.dart';
+import 'legacy_asset_transfer.dart';
+import 'owner_session_vault.dart';
 
 class SecureAccountDeletionReceiptStore implements AccountDeletionReceiptStore {
   SecureAccountDeletionReceiptStore(this.endpoint);
@@ -51,11 +63,17 @@ class OwnerScopedAccountDeletionTransport {
     required this.applicationId,
     required this.gatewayForOwner,
     this.receiptClient,
+    this.strictDev = false,
+    this.approvedProdProjectRef = const String.fromEnvironment(
+      'DRIVEIT_APPROVED_PROD_PROJECT_REF',
+    ),
   });
 
   final String endpoint;
   final String publicKey;
   final String applicationId;
+  final String approvedProdProjectRef;
+  final bool strictDev;
   final OwnerProfileGateway Function(String owner) gatewayForOwner;
   final http.Client? receiptClient;
 
@@ -77,6 +95,8 @@ class OwnerScopedAccountDeletionTransport {
         !SupabaseEnvironmentPolicy.permits(
           applicationId: applicationId,
           url: endpoint,
+          approvedProdProjectRef: approvedProdProjectRef,
+          strictDev: strictDev,
         )) {
       throw StateError('Account deletion project is not approved');
     }
@@ -164,12 +184,182 @@ class OwnerScopedAccountDeletionTransport {
 }
 
 abstract final class AccountDeletionRuntime {
-  static const _configuredEnabled = bool.fromEnvironment(
-    'DRIVEIT_ACCOUNT_DELETION_ENABLED',
+  static const localErasureEnabled = bool.fromEnvironment(
+    'DRIVEIT_LOCAL_ACCOUNT_ERASURE_ENABLED',
   );
+
+  /// Only local terminal receipts are resumed here. Never submit an account
+  /// deletion request or use a user session during cold-start recovery.
+  static Future<void> recoverLocalErasureAtStartup() async {
+    if (SupabaseConfig.url.isEmpty) return;
+    final store = SecureAccountDeletionReceiptStore(SupabaseConfig.url);
+    final saved = await store.storage.readAll();
+    for (final entry in saved.entries.toList(growable: false)) {
+      if (!entry.key.startsWith('driveit.deletion.') ||
+          entry.key.startsWith('driveit.deletion.last.')) {
+        continue;
+      }
+      final receipt = jsonDecode(entry.value) as Map<String, dynamic>;
+      if (receipt['endpoint'] != store.endpoint ||
+          receipt['serverCompleted'] != true) {
+        continue;
+      }
+      final owner = receipt['owner'] as String;
+      if (entry.key != store.key(owner)) {
+        throw StateError('Recovery receipt mismatch');
+      }
+      if (await _cleanLocal(store, receipt, deferFenced: true)) {
+        await store.remove(owner);
+      }
+    }
+  }
+
+  static Future<bool> _cleanLocal(
+    SecureAccountDeletionReceiptStore store,
+    Map<String, dynamic> receipt, {
+    bool deferFenced = false,
+  }) async {
+    final support = await getApplicationSupportDirectory();
+    final descriptor = await OwnedForegroundBootstrap.prepareForProduction();
+    for (final path in [descriptor.journalPath, descriptor.sidecarPath]) {
+      await OwnerAssetTransfer.noLinks(path, trustedRoot: descriptor.root);
+    }
+    if (await File(descriptor.journalPath).exists() !=
+        await File(descriptor.sidecarPath).exists()) {
+      throw StateError('Incomplete owner journal pair');
+    }
+    final owners = await GpsOwnershipStore.open(
+      factory: databaseFactory,
+      path: descriptor.sidecarPath,
+    );
+    try {
+      final gps = await GpsSessionStore.open(
+        factory: databaseFactory,
+        path: descriptor.journalPath,
+      );
+      try {
+        // LegacyAccountImporter is dormant in production. When an import
+        // partition is present, require its matching ledger before cleanup.
+        final (importRoot, ledger) = await openLegacyErasureInputs(
+          support,
+          databaseFactory,
+        );
+        try {
+          final owner = receipt['owner'] as String;
+          var fenced = false;
+          try {
+            await AccountLocalErasure(
+              receipts: store,
+              endpoint: store.endpoint,
+              ownership: owners,
+              requireIdle: () async {
+                fenced = true;
+                if (!localErasureEnabled) {
+                  throw StateError('Local erasure disabled');
+                }
+                if (await FlutterForegroundTask.isRunningService) {
+                  throw StateError('Native producer is running');
+                }
+              },
+              gps: gps,
+              journalId: descriptor.journalId,
+              storeRoot: support,
+              importRoot: importRoot,
+              ledger: ledger,
+            ).run(owner, receipt['requestId'] as String);
+          } catch (_) {
+            if (deferFenced && fenced) return false;
+            rethrow;
+          }
+          final vault = OwnerSessionVault(const AndroidOwnerSessionStorage());
+          if ((await vault.load())?.user.id == owner) await vault.clear();
+          return true;
+        } finally {
+          await ledger?.close();
+        }
+      } finally {
+        await gps.db.close();
+      }
+    } finally {
+      await owners.close();
+    }
+  }
+
+  static const _configuredEnabled =
+      PlayReleaseProfile.selected ||
+      bool.fromEnvironment('DRIVEIT_ACCOUNT_DELETION_ENABLED');
+
+  static Future<(Directory, LegacyClaimLedger?)> openLegacyErasureInputs(
+    Directory support,
+    DatabaseFactory factory,
+  ) async {
+    final base = await support.resolveSymbolicLinks();
+    final roots = <Directory>[];
+    for (final root in [Directory(base), Directory('$base/imports')]) {
+      final partition = Directory('${root.path}/legacy_imports_v1');
+      await OwnerAssetTransfer.noLinks(partition.path, trustedRoot: base);
+      final type = await FileSystemEntity.type(
+        partition.path,
+        followLinks: false,
+      );
+      if (type == FileSystemEntityType.directory) {
+        roots.add(root);
+      } else if (type != FileSystemEntityType.notFound) {
+        throw StateError('Invalid legacy partition');
+      }
+    }
+    if (roots.length > 1) throw StateError('Ambiguous legacy import root');
+    final path = '$base/claims.sqlite';
+    await OwnerAssetTransfer.noLinks(path, trustedRoot: base);
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      for (final suffix in ['-wal', '-shm', '-journal']) {
+        if (await FileSystemEntity.type('$path$suffix', followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          throw StateError('Incomplete legacy ledger');
+        }
+      }
+      if (roots.isNotEmpty) {
+        throw StateError('Import ownership ledger required');
+      }
+      return (support, null);
+    }
+    if (type != FileSystemEntityType.file) {
+      throw StateError('Invalid import ledger');
+    }
+    for (final suffix in ['-wal', '-shm', '-journal']) {
+      await OwnerAssetTransfer.noLinks('$path$suffix', trustedRoot: base);
+    }
+    final db = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+    );
+    try {
+      if (![1, 2, 3].contains(await db.getVersion()) ||
+          (await db.rawQuery('PRAGMA quick_check')).single.values.single !=
+              'ok' ||
+          (await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty ||
+          (await db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('claims','asset_receipts','record_receipts')",
+              )).length !=
+              3) {
+        throw StateError('Unrecognized import ledger');
+      }
+    } finally {
+      await db.close();
+    }
+    return (
+      roots.isEmpty ? support : roots.single,
+      await LegacyClaimLedger.open(factory: factory, path: path),
+    );
+  }
+
   static bool get enabled {
-    if (!_configuredEnabled) return false;
-    if (!SupabaseBootstrap.isPlayPackage) return true;
+    if (!_configuredEnabled || !localErasureEnabled) return false;
+    if (PlayReleaseProfile.selected && !SupabaseBootstrap.isInitialized) {
+      return false;
+    }
+    if (!SupabaseBootstrap.usesControlledAuth) return true;
     try {
       SupabaseAccountService.instance.requireAccountDeletionLease();
       return true;
@@ -182,10 +372,11 @@ abstract final class AccountDeletionRuntime {
   /// exposes recovery only; the request transport still requires a live lease.
   static bool get recoveryEnabled {
     if (!_configuredEnabled || !SupabaseBootstrap.isInitialized) return false;
-    if (!SupabaseBootstrap.isPlayPackage) return true;
+    if (!SupabaseBootstrap.usesControlledAuth) return true;
     return SupabasePublicKeyPolicy.permits(SupabaseConfig.publishableKey) &&
         SupabaseEnvironmentPolicy.permits(
-          applicationId: 'com.osaracx.driveit',
+          applicationId: SupabaseBootstrap.applicationId,
+          strictDev: !SupabaseBootstrap.isPlayPackage,
           url: SupabaseConfig.url,
         );
   }
@@ -195,20 +386,28 @@ abstract final class AccountDeletionRuntime {
   static AccountDeletionController create() {
     final account = SupabaseAccountService.instance,
         client = Supabase.instance.client;
-    if (SupabaseBootstrap.isPlayPackage) {
-      final endpoint = SupabaseConfig.url;
+    final endpoint = SupabaseConfig.url;
+    final receipts = SecureAccountDeletionReceiptStore(endpoint);
+    Future<void> clean(Map<String, dynamic> receipt) =>
+        account.withDeletedOwnerClosed(receipt['owner'] as String, () async {
+          await _cleanLocal(receipts, receipt);
+        });
+    if (SupabaseBootstrap.usesControlledAuth) {
       final publicKey = SupabaseConfig.publishableKey;
       final transport = OwnerScopedAccountDeletionTransport(
         endpoint: endpoint,
         publicKey: publicKey,
-        applicationId: 'com.osaracx.driveit',
+        applicationId: SupabaseBootstrap.applicationId,
+        strictDev: !SupabaseBootstrap.isPlayPackage,
         gatewayForOwner: (owner) => account.requireAccountDeletionGateway(
           lease: account.requireAccountDeletionLease(owner),
         ),
       );
       return AccountDeletionController(
+        allowServerDeletion: localErasureEnabled,
         endpoint: endpoint,
-        store: SecureAccountDeletionReceiptStore(endpoint),
+        store: receipts,
+        cleanCompletedOwner: localErasureEnabled ? clean : null,
         currentOwner: () => client.auth.currentUser?.id,
         guard: account.authorizeAccountDeletion,
         // A receipt is a one-purpose recovery capability. No user session or
@@ -223,8 +422,10 @@ abstract final class AccountDeletionRuntime {
       );
     }
     return AccountDeletionController(
+      allowServerDeletion: localErasureEnabled,
       endpoint: SupabaseConfig.url,
-      store: SecureAccountDeletionReceiptStore(SupabaseConfig.url),
+      store: receipts,
+      cleanCompletedOwner: localErasureEnabled ? clean : null,
       currentOwner: () => client.auth.currentUser?.id,
       guard: account.authorizeAccountDeletion,
       signOutLocal: (owner) async {

@@ -1,3 +1,5 @@
+import 'play_release_profile.dart';
+
 /// One gate for Auth, screens and GPS routing. Production owner runtime is an
 /// explicit local artifact opt-in; the default shipped configuration remains
 /// disabled unless the dedicated define and native package marker agree.
@@ -19,14 +21,16 @@ class LocalOwnershipGate {
   /// release remains on the legacy path unless this explicit build define is
   /// supplied for the user's device build.
   static const production = LocalOwnershipGate._(
-    bool.fromEnvironment('DRIVEIT_LOCAL_OWNER_ACTIVATION'),
+    PlayReleaseProfile.selected ||
+        bool.fromEnvironment('DRIVEIT_LOCAL_OWNER_ACTIVATION'),
   );
-  static const localProductionActivation = bool.fromEnvironment(
-    'DRIVEIT_LOCAL_OWNER_ACTIVATION',
-  );
+  static const localProductionActivation =
+      PlayReleaseProfile.selected ||
+      bool.fromEnvironment('DRIVEIT_LOCAL_OWNER_ACTIVATION');
   static const debugBuild =
       !bool.fromEnvironment('dart.vm.product') &&
       !bool.fromEnvironment('dart.vm.profile');
   static const syntheticRuntimeAvailable =
-      debugBuild || bool.fromEnvironment('DRIVEIT_ISOLATED_ANDROID_TEST');
+      !PlayReleaseProfile.selected &&
+      (debugBuild || bool.fromEnvironment('DRIVEIT_ISOLATED_ANDROID_TEST'));
 }

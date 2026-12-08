@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+throw 'P0 preparation-only lock: legacy PROD tooling is retired. No network, credentials or data operations permitted. P1 requires separate approval.'
 Set-StrictMode -Version Latest
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $root

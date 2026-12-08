@@ -2,3 +2,4 @@
 
 
 input{background:#102534;color:#eefcfd}.secondary{color:#e8f9fa}.notice{color:#d5eeee}.page-body h2{margin-top:32px} .cards p{color:#b1c9ce}
+.draft-banner{padding:1rem 1.1rem;border:1px solid #d98d3a;border-left:4px solid #d98d3a;border-radius:8px;background:#251c13;color:#ffe3c1;line-height:1.7}.legal-page .page-body section{margin:2rem 0}.legal-page .page-body h2{font-size:1.35rem;letter-spacing:-.02em}.legal-page .page-body a{color:#36efd5;text-decoration:underline}.deletion-card{margin:2rem 0;padding:1.5rem;border:1px solid #376276;border-radius:12px;background:#0c202c}.deletion-card h2{font-size:1.5rem;margin:0 0 1rem}.deletion-card .danger{background:#ef745e;color:#1b1010}.confirm-delete{display:flex;align-items:flex-start;gap:.7rem;line-height:1.5}.confirm-delete input{width:1.2rem;height:1.2rem;flex:none;margin:.1rem 0 0;accent-color:#36efd5}.deletion-card button{margin:0}.deletion-card .notice{line-height:1.65}

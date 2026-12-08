@@ -41,6 +41,7 @@ class _DriveWorldPublishSectionState extends State<DriveWorldPublishSection> {
   WorldPublish? _publish;
   bool _loading = true;
   bool _submitting = false;
+  bool _confirming = false;
   bool _processingAction = false;
   bool _lookupFailed = false;
   String? _message;
@@ -133,28 +134,54 @@ class _DriveWorldPublishSectionState extends State<DriveWorldPublishSection> {
 
   Future<void> _confirmPublish() async {
     if (widget.existingOnly || !_ownerValid) return;
-    if (_submitting || _loading) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xff091a31),
-        title: const Text("DriveIt Gezegeni'ne yayınlansın mı?"),
-        content: const Text(
-          'Bu onay yalnızca tam sürüş içindir. Tam rota ve güvenilir telemetri özel kaynak deposuna yüklenip işlenecek. Yalnız doğrulanan yol katkısı ortak DriveIt Gezegeni’nde görünebilir; özel GPS kaynak dosyası herkese açık yayın değildir. Kişisel bulut yedeği onayı bu paylaşımın yerine geçmez. Sürüşün cihazdaki yerel kaydı korunur.',
+    if (_submitting || _loading || _confirming) return;
+    final service = _submissionService.publishService;
+    final owner = service.currentUserId;
+    if (owner == null) return;
+    _confirming = true;
+    try {
+      final username = (await service.readPublicationUsername())?.trim();
+      if (!mounted || !_ownerValid || owner != service.currentUserId) return;
+      final label = username == null || username.isEmpty
+          ? 'DriveIt sürücüsü'
+          : '@$username';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: const Color(0xff091a31),
+          title: const Text("DriveIt Gezegeni'ne yayınlansın mı?"),
+          scrollable: true,
+          content: Text(
+            'Dünya’da bu sürüşün detayını açan diğer kullanıcılar seni “$label” olarak görecek.\n\n'
+            'Bu onay yalnızca tam sürüş içindir. Tam rota ve güvenilir telemetri özel kaynak deposuna yüklenip işlenecek. Yalnız doğrulanan yol katkısı ortak DriveIt Gezegeni’nde görünebilir; özel GPS kaynak dosyası herkese açık yayın değildir. Kişisel bulut yedeği onayı bu paylaşımın yerine geçmez. Sürüşün cihazdaki yerel kaydı korunur.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Yayınla'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Yayınla'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || !_ownerValid) return;
+      );
+      if (confirmed != true ||
+          !mounted ||
+          !_ownerValid ||
+          owner != service.currentUserId)
+        return;
+    } catch (_) {
+      if (mounted && _ownerValid) {
+        setState(
+          () => _message = 'Yayında görünecek ad alınamadı. Tekrar dene.',
+        );
+      }
+      return;
+    } finally {
+      _confirming = false;
+    }
     await _publishDrive();
   }
 

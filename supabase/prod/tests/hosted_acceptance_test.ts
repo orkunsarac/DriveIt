@@ -4,7 +4,8 @@ import {cloudFixture} from './hosted_drive_fixture.ts';
 import {distanceMeters} from '../../functions/process-world-publish/world_validation.ts';
 import {sourceMatches} from '../../functions/process-world-publish/source_contract.ts';
 
-const url='https://arwnbogcswisfesayosy.supabase.co';
+throw Error('P0: hosted PROD acceptance is locked; P1 approval required');
+const url='https://unbound.invalid';
 const runId=Deno.env.get('DRIVEIT_HOSTED_RUN_ID')??'';
 function check(value:unknown,name:string):asserts value{if(!value)throw Error('hosted_assertion:'+name);}
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));

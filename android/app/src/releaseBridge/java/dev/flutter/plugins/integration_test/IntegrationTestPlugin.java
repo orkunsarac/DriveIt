@@ -3,7 +3,7 @@ package dev.flutter.plugins.integration_test;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 
 /**
- * Regular release APKs do not ship the integration_test channel. Flutter's
+ * Non-test release APKs do not ship the integration_test channel. Flutter's
  * generated registrant still references this class because the package is a
  * dev dependency, so this release-only no-op bridge satisfies registration
  * without packaging the test plugin. Isolated acceptance releases use the

@@ -43,6 +43,7 @@ import 'services/production_owner_runtime_factory.dart';
 import 'services/install_onboarding_store.dart';
 import 'services/account_deletion_runtime.dart';
 import 'config/play_release_profile.dart';
+import 'features/dev_acceptance/isolated_maps_acceptance_screen.dart';
 
 void main() async {
   await startDriveIt();
@@ -60,6 +61,19 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
   Future<void> Function()? legacyBootstrap,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
+  const mapsAcceptance =
+      bool.fromEnvironment('DRIVEIT_ISOLATED_MAPS_ACCEPTANCE');
+  if (mapsAcceptance) {
+    if (!Platform.isAndroid ||
+        !PlayReleaseProfile.isolated ||
+        PlayReleaseProfile.selected ||
+        gate.enabled ||
+        controlled != null) {
+      throw StateError('Maps acceptance is restricted to isolated Android builds');
+    }
+    runApp(const DriveItApp(initialScreen: IsolatedMapsAcceptanceScreen()));
+    return null;
+  }
   if (PlayReleaseProfile.name.isNotEmpty && !PlayReleaseProfile.selected) {
     throw StateError('Unknown release profile');
   }

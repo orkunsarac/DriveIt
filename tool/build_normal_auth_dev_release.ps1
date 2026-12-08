@@ -55,23 +55,26 @@ try {
     Write-Host 'Automatic upload is limited to newly saved, proven account drives; historical/Guest/archive data is not auto-enqueued.'
     Write-Host 'M2 deletion requires per-drive consent; only consented pending deletions may retry.'
     Write-Host 'Group Drive requires visible startup and consent; background continuation also requires its explicit checkbox and location FGS.'
-    flutter build apk --release --config-only `
-        --dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=true `
-        --dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=true `
-        --dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=true `
-        --dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=true `
-        --dart-define-from-file=$configRelativePath
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Flutter release configuration failed; no APK build attempted.'
-    }
-    flutter build apk --release `
-        --dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=true `
-        --dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=true `
-        --dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=true `
-        --dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=true `
-        --dart-define-from-file=$configRelativePath
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Flutter release build failed.'
+    . (Join-Path $PSScriptRoot 'driveit_maps_keys.ps1')
+    Invoke-DriveItMapsBuild DEV {
+        flutter build apk --release --config-only `
+            --dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=true `
+            --dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=true `
+            --dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=true `
+            --dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=true `
+            --dart-define-from-file=$configRelativePath
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Flutter release configuration failed; no APK build attempted.'
+        }
+        flutter build apk --release `
+            --dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=true `
+            --dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=true `
+            --dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=true `
+            --dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=true `
+            --dart-define-from-file=$configRelativePath
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Flutter release build failed.'
+        }
     }
 
     $apkPath = Join-Path $repoRoot 'build\app\outputs\flutter-apk\app-release.apk'

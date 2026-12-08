@@ -28,11 +28,22 @@ if (driveItEnvironment != null && driveItEnvironment != "true" && driveItEnviron
     throw GradleException("DRIVEIT_PLAY_RELEASE must be exactly 'true' or 'false'.")
 }
 val driveItPlayRelease = driveItEnvironment == "true"
+fun profileDefine(name: String): String? {
+    val entries = decodedDartDefines.filter { it.startsWith("$name=") }
+    if (entries.size > 1) throw GradleException("Duplicate release configuration field: $name")
+    return entries.singleOrNull()?.substringAfter('=')
+}
+val releaseProfile = profileDefine("DRIVEIT_RELEASE_PROFILE")
+val closedBeta = releaseProfile == "PLAY_CLOSED_BETA"
+if (releaseProfile != null && !closedBeta) throw GradleException("Unknown DriveIt release profile")
+if (driveItPlayRelease && !closedBeta) throw GradleException("Play release requires explicit PLAY_CLOSED_BETA profile")
 val driveItManualDevAcceptance =
     "DRIVEIT_MANUAL_DEV_ACCEPTANCE=true" in decodedDartDefines
 val driveItIsolatedTest =
     providers.gradleProperty("driveItIsolatedTest").orNull == "true" ||
         "DRIVEIT_ISOLATED_ANDROID_TEST=true" in decodedDartDefines
+val driveItMapsAcceptance =
+    "DRIVEIT_ISOLATED_MAPS_ACCEPTANCE=true" in decodedDartDefines
 val driveItLocalOwnerActivation =
     providers.gradleProperty("driveItLocalOwnerActivation").orNull == "true" ||
         "DRIVEIT_LOCAL_OWNER_ACTIVATION=true" in decodedDartDefines
@@ -72,8 +83,24 @@ val playSupabaseConfig = decodedDartDefines.filter {
     it.startsWith("SUPABASE_URL=") || it.startsWith("SUPABASE_PUBLISHABLE_KEY=")
 }
 
+if (closedBeta) {
+    if (!driveItPlayRelease && !driveItIsolatedTest) throw GradleException("Closed beta requires Play or isolated package")
+    if (profileDefine("DRIVEIT_APPROVED_PROD_PROJECT_REF") != "arwnbogcswisfesayosy") throw GradleException("Closed beta PROD binding mismatch")
+    val expectedUrl = if (driveItIsolatedTest) "https://viqngnjfgknpxtoapzcg.supabase.co" else "https://arwnbogcswisfesayosy.supabase.co"
+    if (profileDefine("SUPABASE_URL") != expectedUrl) throw GradleException("Closed beta Supabase target mismatch")
+    val key = profileDefine("SUPABASE_PUBLISHABLE_KEY")
+    if (key == null || !key.startsWith("sb_publishable_") || key.length <= 15) throw GradleException("Closed beta requires a public publishable key")
+    val overrides = listOf("DRIVEIT_LOCAL_OWNER_ACTIVATION", "DRIVEIT_ACCOUNT_SYNC_ENABLED", "DRIVEIT_ACCOUNT_DELETE_ENABLED", "DRIVEIT_ACCOUNT_DELETION_ENABLED", "DRIVEIT_GROUP_DRIVE_ENABLED", "DRIVEIT_MANUAL_DEV_ACCEPTANCE")
+    if (overrides.any { profileDefine(it) != null }) throw GradleException("Closed beta profile refuses feature overrides")
+    if (gradle.startParameter.taskNames.any { it.contains("Debug", true) || it.contains("Profile", true) }) throw GradleException("Closed beta profile is release-only")
+}
 if (driveItIsolatedTest && driveItLocalOwnerActivation) {
     throw GradleException("Isolated test and local production owner activation cannot be combined.")
+}
+if (driveItMapsAcceptance &&
+    (!driveItIsolatedTest || driveItPlayRelease ||
+        gradle.startParameter.taskNames.none { it.contains("Debug", ignoreCase = true) })) {
+    throw GradleException("Maps acceptance is restricted to isolated debug builds.")
 }
 if (driveItPlayRelease && driveItIsolatedTest) {
     throw GradleException("Play release and isolated Android test configurations cannot be combined.")
@@ -87,12 +114,12 @@ if (driveItManualDevAcceptance && driveItPlayRelease) {
 if (driveItPlayRelease && driveItLocalOwnerActivation) {
     throw GradleException("Play release cannot enable the unverified local production owner runtime.")
 }
-if (driveItPlayRelease && playEnabledFeatures.isNotEmpty()) {
+if (driveItPlayRelease && !closedBeta && playEnabledFeatures.isNotEmpty()) {
     throw GradleException(
         "Play release refuses unverified feature opt-ins: ${playEnabledFeatures.joinToString()}",
     )
 }
-if (driveItPlayRelease && playSupabaseConfig.isNotEmpty()) {
+if (driveItPlayRelease && !closedBeta && playSupabaseConfig.isNotEmpty()) {
     throw GradleException(
         "Play release refuses unverified Supabase configuration; no DEV project may be presented as PROD.",
     )
@@ -136,6 +163,16 @@ if (isAndroidInstrumentationBuild &&
     )
 }
 
+val mapsEnvironment = if (driveItPlayRelease) "PROD" else "DEV"
+val otherMapsEnvironment = if (driveItPlayRelease) "DEV" else "PROD"
+val mapsKey = providers.environmentVariable("DRIVEIT_MAPS_${mapsEnvironment}_KEY").orNull.orEmpty()
+if (providers.environmentVariable("DRIVEIT_MAPS_${otherMapsEnvironment}_KEY").isPresent) {
+    throw GradleException("Unexpected Maps input for $otherMapsEnvironment; this build requires $mapsEnvironment.")
+}
+if (!Regex("AIza[A-Za-z0-9_-]{35}").matches(mapsKey)) {
+    throw GradleException("Missing or invalid Maps $mapsEnvironment build input. Use the local Maps build wrapper.")
+}
+
 val verifyAndroidApplicationId = tasks.register("verifyAndroidApplicationId") {
     doLast {
         val expected = when {
@@ -161,6 +198,7 @@ val verifyAndroidApplicationId = tasks.register("verifyAndroidApplicationId") {
             "Refusing Android build: versionName must not be blank"
         }
         logger.lifecycle("Verified Android applicationId: $configuredApplicationId")
+        logger.lifecycle("Verified Maps environment: $mapsEnvironment")
         logger.lifecycle("Verified Android targetSdk: ${flutter.targetSdkVersion}")
         logger.lifecycle("Verified Android version: ${flutter.versionName} (${flutter.versionCode})")
     }
@@ -226,8 +264,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["driveItIsolatedOwnerRuntime"] = "false"
+        manifestPlaceholders["driveItReleaseProfile"] = if (closedBeta) "PLAY_CLOSED_BETA" else "NONE"
+        manifestPlaceholders["driveItMapsApiKey"] = mapsKey
         manifestPlaceholders["driveItLocalOwnerRuntime"] =
-            if (driveItLocalOwnerActivation && !driveItIsolatedTest) "true" else "false"
+            if (closedBeta || (driveItLocalOwnerActivation && !driveItIsolatedTest)) "true" else "false"
         manifestPlaceholders["driveItAuthScheme"] = configuredApplicationId.replace('_', '-')
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testApplicationId = "$configuredApplicationId.test"
@@ -275,9 +315,9 @@ android {
 
 // The generated registrant includes integration_test because Flutter marks it
 // as a dev plugin. Keep that test plugin in debug and isolated acceptance APKs
-// only. A regular release gets a no-op registration bridge from src/release.
+// only. A regular release gets a no-op bridge from a non-default source dir.
 if (!driveItIsolatedTest) {
-    android.sourceSets.getByName("release").java.srcDir("src/release/java")
+    android.sourceSets.getByName("release").java.srcDir("src/releaseBridge/java")
 }
 
 kotlin {

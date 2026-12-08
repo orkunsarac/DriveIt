@@ -12,6 +12,14 @@ import android.os.Build
 import android.util.Log
 
 class MainActivity : FlutterFragmentActivity() {
+    private fun closedBetaOwnerAllowed(metadata: android.os.Bundle?): Boolean {
+        if (metadata == null) return false
+        if (metadata.getString("driveit.release_profile") != "PLAY_CLOSED_BETA" ||
+            metadata.get("driveit.local_owner_runtime") != true) return false
+        val isolated = metadata.get("driveit.isolated_owner_runtime")
+        return (packageName == "com.osaracx.driveit" && isolated == false) ||
+            (packageName == "com.example.driveit_project.isolated_test" && isolated == true)
+    }
     private var posterBridge: PosterBridge? = null
     private var localImportStorageBridge: LocalImportStorageBridge? = null
     private var archiveSecurityChannel: MethodChannel? = null
@@ -111,7 +119,7 @@ class MainActivity : FlutterFragmentActivity() {
                     // must carry the explicit local opt-in and must not be an
                     // isolated test composition.
                     result.success(
-                        packageMatches && localMarker == true && isolatedMarker == false,
+                        (packageMatches && localMarker == true && isolatedMarker == false) || closedBetaOwnerAllowed(metadata),
                     )
                 } else if (call.method == "getArchiveHostState" &&
                     packageName == "com.example.driveit_project.isolated_test") {
@@ -139,7 +147,7 @@ class MainActivity : FlutterFragmentActivity() {
                         localMarker == true && isolatedMarker == false
                     val allowedIsolatedAcceptance = packageName == "com.example.driveit_project.isolated_test" &&
                         isolatedMarker == true && localMarker == false
-                    result.success(allowedProduction || allowedIsolatedAcceptance)
+                    result.success(allowedProduction || allowedIsolatedAcceptance || closedBetaOwnerAllowed(metadata))
                 } else if (call.method != "hasSecureDeviceLock") {
                     result.notImplemented()
                 } else {

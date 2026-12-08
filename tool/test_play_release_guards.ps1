@@ -1,121 +1,64 @@
 param()
-
 Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-# Expected non-zero Flutter builds are assertions below; PowerShell 7 can otherwise
-# promote native stderr from those deliberate failures into terminating errors.
-$PSNativeCommandUseErrorActionPreference = $false
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$sdkRoot = (Get-Content -Raw (Join-Path $repoRoot 'android\local.properties') |
-    Select-String -Pattern '(?m)^sdk\.dir=(.+)$').Matches.Groups[1].Value.Replace('\\', '\')
-$buildTools = Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'build-tools') -Directory |
-    Sort-Object { [version]$_.Name } -Descending
-$aapt = $buildTools | ForEach-Object { Join-Path $_.FullName 'aapt.exe' } |
-    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if (!$aapt) { throw 'Android SDK aapt.exe is required for build identity verification.' }
-
-function Assert-PackageId([string]$Apk, [string]$Expected) {
-    if (!(Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "Expected APK is missing: $Apk" }
-    $badging = & $aapt dump badging $Apk 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0 -or $badging -notmatch "package: name='$([regex]::Escape($Expected))'") {
-        throw "APK package identity did not match expected '$Expected'."
-    }
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
+$repoRoot=Split-Path $PSScriptRoot
+$names=@('DRIVEIT_PLAY_RELEASE','DRIVEIT_PLAY_KEYSTORE','DRIVEIT_PLAY_KEY_ALIAS','DRIVEIT_PLAY_STORE_PASSWORD','DRIVEIT_PLAY_KEY_PASSWORD','DRIVEIT_MAPS_DEV_KEY','DRIVEIT_MAPS_PROD_KEY')
+$previous=@{};foreach($name in $names){$previous[$name]=[Environment]::GetEnvironmentVariable($name)}
+function Encode-Defines([string[]]$Defines){
+    return ($Defines|ForEach-Object{[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_))}) -join ','
 }
-
-function Invoke-ExpectedBuildFailure(
-    [string[]]$Arguments,
-    [string]$ExpectedText,
-    [string]$ExpectedAlso = ''
-) {
-    $priorErrorPreference = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        $output = & flutter @Arguments 2>&1 | Out-String
-        $code = $LASTEXITCODE
+function Test-Guard([string]$Name,[string[]]$Defines,[string]$Task,[string]$Expected,[bool]$Play=$true,[bool]$Accept=$false){
+    $env:DRIVEIT_PLAY_RELEASE=$Play.ToString().ToLowerInvariant()
+    $prior=$ErrorActionPreference
+    try{
+        $ErrorActionPreference='Continue'
+        $output=& .\gradlew.bat $Task --offline --console=plain ("-Pdart-defines="+(Encode-Defines $Defines)) '-Ptarget=lib/main.dart' 2>&1|Out-String
+        $code=$LASTEXITCODE
+    }finally{$ErrorActionPreference=$prior}
+    if(($code -eq 0) -ne $Accept -or $output -notmatch [regex]::Escape($Expected)){throw ('Guard failed: '+$Name)}
+    foreach ($key in @($env:DRIVEIT_MAPS_DEV_KEY,$env:DRIVEIT_MAPS_PROD_KEY)) {
+        if ($key -and $output.Contains($key)) { throw ('Maps value leaked: '+$Name) }
     }
-    finally {
-        $ErrorActionPreference = $priorErrorPreference
-    }
-    if ($code -eq 0 -or $output -notmatch [regex]::Escape($ExpectedText)) {
-        throw "Build guard did not reject the invalid configuration as expected: $ExpectedText"
-    }
-    if ($ExpectedAlso -and $output -notmatch [regex]::Escape($ExpectedAlso)) {
-        throw "Build did not confirm the expected Play identity before refusing signing: $ExpectedAlso"
-    }
+    Write-Output ('PASS: '+$Name)
 }
-
-$previous = @{}
-$sensitiveNames = @(
-    'DRIVEIT_PLAY_RELEASE',
-    'DRIVEIT_PLAY_KEYSTORE',
-    'DRIVEIT_PLAY_KEY_ALIAS',
-    'DRIVEIT_PLAY_STORE_PASSWORD',
-    'DRIVEIT_PLAY_KEY_PASSWORD'
-)
-foreach ($name in $sensitiveNames) {
-    $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-}
-
-Push-Location $repoRoot
-try {
-    Remove-Item Env:DRIVEIT_PLAY_RELEASE -ErrorAction SilentlyContinue
-    flutter build apk --debug --no-pub
-    if ($LASTEXITCODE -ne 0) { throw 'Normal debug APK build failed.' }
-    $debugApk = Join-Path $repoRoot 'build\app\outputs\flutter-apk\app-debug.apk'
-    Assert-PackageId $debugApk 'com.example.driveit_project'
-    $permissions = & $aapt dump permissions $debugApk 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0 -or
-        $permissions -notmatch 'android\.permission\.ACCESS_BACKGROUND_LOCATION' -or
-        $permissions -notmatch 'android\.permission\.FOREGROUND_SERVICE_LOCATION') {
-        throw 'Normal debug manifest is missing required location/foreground-service permissions.'
-    }
-    Write-Host 'PASS normal debug package and location permissions'
-
-    flutter build apk --debug --no-pub `
-        --target=integration_test/replay_hud_android_test.dart `
-        --dart-define=DRIVEIT_ISOLATED_ANDROID_TEST=true
-    if ($LASTEXITCODE -ne 0) { throw 'Isolated Android integration-test APK build failed.' }
-    Assert-PackageId $debugApk 'com.example.driveit_project.isolated_test'
-    Write-Host 'PASS isolated Android test package identity'
-
-    Remove-Item Env:DRIVEIT_PLAY_RELEASE -ErrorAction SilentlyContinue
-    Invoke-ExpectedBuildFailure @('build', 'appbundle', '--release', '--no-pub') `
-        'Refusing release AAB without DRIVEIT_PLAY_RELEASE=true'
-    Write-Host 'PASS unconfigured release AAB is refused'
-
-    $env:DRIVEIT_PLAY_RELEASE = 'true'
-    foreach ($name in @('DRIVEIT_PLAY_KEYSTORE', 'DRIVEIT_PLAY_KEY_ALIAS',
-            'DRIVEIT_PLAY_STORE_PASSWORD', 'DRIVEIT_PLAY_KEY_PASSWORD')) {
-        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
-    }
-    Invoke-ExpectedBuildFailure @(
-        'build', 'appbundle', '--release', '--no-pub',
-        '--dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=false',
-        '--dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=false',
-        '--dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=false',
-        '--dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=false'
-    ) 'DRIVEIT_PLAY_KEYSTORE'
-    Write-Host 'PASS Play release rejects missing upload signing material'
-
-    Invoke-ExpectedBuildFailure @(
-        'build', 'appbundle', '--release', '--no-pub',
-        '--dart-define=SUPABASE_URL=https://viqngnjfgknpxtoapzcg.supabase.co'
-    ) 'Play release refuses unverified Supabase configuration'
-    Write-Host 'PASS Play release rejects DEV Supabase configuration'
-
-    Invoke-ExpectedBuildFailure @('build', 'apk', '--debug', '--no-pub') `
-        'Play release mode may only build the non-test release variant'
-    Write-Host 'PASS Play mode rejects debug builds'
-}
-finally {
-    foreach ($name in $sensitiveNames) {
-        $value = $previous[$name]
-        if ($null -eq $value) {
-            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
-        }
-        else {
-            [Environment]::SetEnvironmentVariable($name, $value, 'Process')
-        }
-    }
+Set-Alias Reject Test-Guard
+Push-Location (Join-Path $repoRoot 'android')
+try{
+    foreach($name in $names){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}
+    $devMaps = 'AIza' + ('D' * 35)
+    $prodMaps = 'AIza' + ('P' * 35)
+    $env:DRIVEIT_MAPS_PROD_KEY = $prodMaps
+    $valid=@('DRIVEIT_RELEASE_PROFILE=PLAY_CLOSED_BETA','DRIVEIT_APPROVED_PROD_PROJECT_REF=arwnbogcswisfesayosy','SUPABASE_URL=https://arwnbogcswisfesayosy.supabase.co','SUPABASE_PUBLISHABLE_KEY=sb_publishable_build_guard_synthetic')
+    Reject 'missing profile' @() ':app:verifyAndroidApplicationId' 'Play release requires explicit PLAY_CLOSED_BETA profile'
+    Reject 'unknown profile' @('DRIVEIT_RELEASE_PROFILE=UNKNOWN') ':app:verifyAndroidApplicationId' 'Unknown DriveIt release profile'
+    Reject 'Play cannot use DEV' @($valid|ForEach-Object{$_ -replace 'SUPABASE_URL=https://arwnbogcswisfesayosy','SUPABASE_URL=https://viqngnjfgknpxtoapzcg'}) ':app:verifyAndroidApplicationId' 'Closed beta Supabase target mismatch'
+    Reject 'wrong PROD binding' @($valid|ForEach-Object{$_ -replace 'DRIVEIT_APPROVED_PROD_PROJECT_REF=arwnbogcswisfesayosy','DRIVEIT_APPROVED_PROD_PROJECT_REF=aaaaaaaaaaaaaaaaaaaa'}) ':app:verifyAndroidApplicationId' 'Closed beta PROD binding mismatch'
+    Reject 'Group Drive override' ($valid+@('DRIVEIT_GROUP_DRIVE_ENABLED=true')) ':app:verifyAndroidApplicationId' 'Closed beta profile refuses feature overrides'
+    Reject 'owner disable override' ($valid+@('DRIVEIT_LOCAL_OWNER_ACTIVATION=false')) ':app:verifyAndroidApplicationId' 'Closed beta profile refuses feature overrides'
+    Reject 'secret key' @($valid|ForEach-Object{$_ -replace 'sb_publishable_build_guard_synthetic','sb_secret_synthetic'}) ':app:verifyAndroidApplicationId' 'Secret or service-role values are forbidden'
+    Reject 'missing upload signing' $valid ':app:verifyPlayReleaseSigning' 'DRIVEIT_PLAY_KEYSTORE'
+    Reject 'isolated cannot use PROD' ($valid+@('DRIVEIT_ISOLATED_ANDROID_TEST=true')) ':app:verifyAndroidApplicationId' 'Closed beta Supabase target mismatch' $false
+    $dev=@($valid|ForEach-Object{$_ -replace 'SUPABASE_URL=https://arwnbogcswisfesayosy','SUPABASE_URL=https://viqngnjfgknpxtoapzcg'})+@('DRIVEIT_ISOLATED_ANDROID_TEST=true')
+    Reject 'profile cannot build debug' $dev ':app:assembleDebug' 'Closed beta profile is release-only' $false
+    Reject 'Play cannot be isolated' $dev ':app:verifyAndroidApplicationId' 'Play release and isolated Android test configurations cannot be combined'
+    Reject 'duplicate profile define' ($valid+@('DRIVEIT_RELEASE_PROFILE=PLAY_CLOSED_BETA')) ':app:verifyAndroidApplicationId' 'Duplicate release configuration field'
+    Test-Guard 'Play selects PROD' $valid ':app:verifyAndroidApplicationId' 'Verified Maps environment: PROD' $true $true
+    Reject 'normal rejects PROD input' @() ':app:verifyAndroidApplicationId' 'Unexpected Maps input for PROD' $false
+    $env:DRIVEIT_MAPS_PROD_KEY = $null
+    Reject 'Play rejects missing PROD' $valid ':app:verifyAndroidApplicationId' 'Missing or invalid Maps PROD'
+    Reject 'normal rejects missing DEV' @() ':app:verifyAndroidApplicationId' 'Missing or invalid Maps DEV' $false
+    $env:DRIVEIT_MAPS_DEV_KEY = 'malformed-maps-fixture'
+    Reject 'normal rejects malformed DEV' @() ':app:verifyAndroidApplicationId' 'Missing or invalid Maps DEV' $false
+    $env:DRIVEIT_MAPS_DEV_KEY = $devMaps
+    Reject 'Play rejects DEV input' $valid ':app:verifyAndroidApplicationId' 'Unexpected Maps input for DEV'
+    Test-Guard 'normal selects DEV' @() ':app:verifyAndroidApplicationId' 'Verified Maps environment: DEV' $false $true
+    Test-Guard 'isolated selects DEV' $dev ':app:verifyAndroidApplicationId' 'Verified Maps environment: DEV' $false $true
+}finally{
     Pop-Location
+    foreach($name in $names){
+        if ($null -eq $previous[$name]) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+        else { [Environment]::SetEnvironmentVariable($name,$previous[$name]) }
+    }
 }
+exit 0

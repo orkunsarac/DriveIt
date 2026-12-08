@@ -1,7 +1,15 @@
-param()
+param([string]$Profile,[string]$PublicConfigPath,[switch]$IsolatedDev)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'driveit_maps_keys.ps1')
+if($Profile -cne 'PLAY_CLOSED_BETA'){throw 'Explicit -Profile PLAY_CLOSED_BETA is required.'}
+if(-not $PublicConfigPath -or -not (Test-Path -LiteralPath $PublicConfigPath -PathType Leaf)){throw 'A public Supabase configuration file is required.'}
+$PublicConfigPath=(Resolve-Path -LiteralPath $PublicConfigPath).Path
+$clientConfig=Get-Content -LiteralPath $PublicConfigPath -Raw|ConvertFrom-Json -AsHashtable
+if($clientConfig.Count -ne 2 -or @($clientConfig.Keys|Where-Object{$_ -cnotin @('SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY')}).Count){throw 'Client config must contain only URL and publishable key.'}
+$expectedUrl=if($IsolatedDev){'https://viqngnjfgknpxtoapzcg.supabase.co'}else{'https://arwnbogcswisfesayosy.supabase.co'}
+if($clientConfig['SUPABASE_URL'] -cne $expectedUrl -or $clientConfig['SUPABASE_PUBLISHABLE_KEY'] -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$'){throw 'Release profile target or public key type mismatch.'}
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $processVariables = @(
     'DRIVEIT_PLAY_RELEASE', 'DRIVEIT_PLAY_KEYSTORE', 'DRIVEIT_PLAY_KEY_ALIAS',
@@ -21,6 +29,29 @@ function ConvertFrom-SecurePrompt([string]$Prompt) {
 
 Push-Location $repoRoot
 try {
+    $prodTarget = Get-Content -Raw (Join-Path $repoRoot 'supabase/prod/target.json') | ConvertFrom-Json
+    if ($prodTarget.projectRef -cne 'arwnbogcswisfesayosy' -or
+        $prodTarget.url -cne 'https://arwnbogcswisfesayosy.supabase.co' -or
+        !$prodTarget.p0PreparationOnly -or $prodTarget.deploymentApproved -ne $false -or
+        $prodTarget.applicationActivationApproved -ne $false -or
+        $prodTarget.groupDriveRequiredDefault -ne $false -or
+        $prodTarget.signupRequiredDisabled -ne $true -or
+        $prodTarget.workerSchedulingEnabled -ne $false) {
+        throw 'Play build target is unbound or a release security gate is not closed.'
+    }
+    $approvedProdRefDefine = "--dart-define=DRIVEIT_APPROVED_PROD_PROJECT_REF=$($prodTarget.projectRef)"
+    if($IsolatedDev){
+        $env:DRIVEIT_PLAY_RELEASE='false'
+        Invoke-DriveItMapsBuild DEV {
+            flutter build apk --release --no-pub --dart-define=DRIVEIT_RELEASE_PROFILE=PLAY_CLOSED_BETA $approvedProdRefDefine "--dart-define-from-file=$PublicConfigPath" --dart-define=DRIVEIT_ISOLATED_ANDROID_TEST=true
+            if($LASTEXITCODE -ne 0){throw 'Isolated closed-beta release APK build failed.'}
+        }
+        $apk=Join-Path $repoRoot 'build/app/outputs/flutter-apk/app-release.apk'
+        & (Join-Path $PSScriptRoot 'verify_isolated_android_apk.ps1') -ApkPath $apk
+        & (Join-Path $PSScriptRoot 'check_aab_native_alignment.ps1') -Bundle $apk
+        Write-Host "PASS isolated DEV release profile APK: $apk"
+        return
+    }
     if ([string]::IsNullOrWhiteSpace($env:DRIVEIT_PLAY_KEYSTORE)) {
         $env:DRIVEIT_PLAY_KEYSTORE = 'C:\Users\PC\DriveIt-Signing\driveit-upload.jks'
     }
@@ -51,14 +82,15 @@ try {
 
     $env:DRIVEIT_PLAY_RELEASE = 'true'
     Write-Host 'Building the Play AAB with the fixed store applicationId and external upload key.'
-    Write-Host 'Cloud Auth, owner activation, automatic sync, deletion, and Group Drive remain disabled.'
-    flutter build appbundle --release --no-pub `
-        --dart-define=DRIVEIT_LOCAL_OWNER_ACTIVATION=false `
-        --dart-define=DRIVEIT_ACCOUNT_SYNC_ENABLED=false `
-        --dart-define=DRIVEIT_ACCOUNT_DELETE_ENABLED=false `
-        --dart-define=DRIVEIT_GROUP_DRIVE_ENABLED=false
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Play AAB build failed; inspect the non-secret Gradle error above.'
+    Write-Host 'PLAY_CLOSED_BETA: controlled Auth/owner/sync/deletion enabled in artifact; Group Drive disabled. No live installation or activation.'
+    Invoke-DriveItMapsBuild PROD {
+        flutter build appbundle --release --no-pub `
+            $approvedProdRefDefine `
+            --dart-define=DRIVEIT_RELEASE_PROFILE=PLAY_CLOSED_BETA `
+            "--dart-define-from-file=$PublicConfigPath"
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Play AAB build failed; inspect the non-secret Gradle error above.'
+        }
     }
 
     $bundlePath = Join-Path $repoRoot 'build\app\outputs\bundle\release\app-release.aab'
@@ -112,6 +144,7 @@ try {
 
     Write-Host 'Verified Play AAB package, target SDK, version metadata, 64-bit ARM library, and upload signature.'
     Write-Host $fingerprint
+    & (Join-Path $PSScriptRoot 'check_aab_native_alignment.ps1') -Bundle $bundlePath
     Write-Host "AAB: $bundlePath"
 }
 finally {

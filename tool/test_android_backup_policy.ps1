@@ -42,8 +42,11 @@ Assert-True ($modern.OuterXml -notmatch '<include\b') 'no sensitive include rule
 if ($BuildManifest) {
     Push-Location $root
     try {
-        & .\android\gradlew.bat -p android :app:processDebugMainManifest --no-daemon
-        if ($LASTEXITCODE -ne 0) { throw "Gradle manifest merge failed with exit code $LASTEXITCODE" }
+        . (Join-Path $PSScriptRoot 'driveit_maps_keys.ps1')
+        Invoke-DriveItMapsBuild DEV {
+            & .\android\gradlew.bat -p android :app:processDebugMainManifest --no-daemon
+            if ($LASTEXITCODE -ne 0) { throw "Gradle manifest merge failed with exit code $LASTEXITCODE" }
+        }
     } finally { Pop-Location }
     # Flutter's Android Gradle project writes app intermediates under the
     # repository build/ directory; standalone Gradle layouts may use

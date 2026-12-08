@@ -54,18 +54,21 @@ $encodedDefines = ($dartDefines | ForEach-Object {
 Push-Location $repoRoot
 try {
     Write-Host "Building release AOT integration target $testTarget for isolated package only."
-    & flutter build apk --release --no-pub --target $testTarget `
-        --dart-define=DRIVEIT_ISOLATED_ANDROID_TEST=true `
-        --dart-define=DRIVEIT_RELEASE_ACCEPTANCE=true
-    if ($LASTEXITCODE -ne 0) { throw 'Flutter release APK build failed.' }
+    . (Join-Path $PSScriptRoot 'driveit_maps_keys.ps1')
+    Invoke-DriveItMapsBuild DEV {
+        & flutter build apk --release --no-pub --target $testTarget `
+            --dart-define=DRIVEIT_ISOLATED_ANDROID_TEST=true `
+            --dart-define=DRIVEIT_RELEASE_ACCEPTANCE=true
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter release APK build failed.' }
 
-    Push-Location (Join-Path $repoRoot 'android')
-    try {
-        & .\gradlew.bat :app:assembleReleaseAndroidTest `
-            "-Ptarget=$testTarget" `
-            "-Pdart-defines=$encodedDefines"
-        if ($LASTEXITCODE -ne 0) { throw 'Android release instrumentation APK build failed.' }
-    } finally { Pop-Location }
+        Push-Location (Join-Path $repoRoot 'android')
+        try {
+            & .\gradlew.bat :app:assembleReleaseAndroidTest `
+                "-Ptarget=$testTarget" `
+                "-Pdart-defines=$encodedDefines"
+            if ($LASTEXITCODE -ne 0) { throw 'Android release instrumentation APK build failed.' }
+        } finally { Pop-Location }
+    }
 
     $appApk = Join-Path $repoRoot 'build\app\outputs\flutter-apk\app-release.apk'
     if (!(Test-Path -LiteralPath $appApk -PathType Leaf)) { throw 'Release target APK was not produced.' }

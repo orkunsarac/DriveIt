@@ -1,0 +1,25 @@
+# A3.1.3 DEV migration kabulü
+
+Hedef yalnız DEV `viqngnjfgknpxtoapzcg`. Deploy için ayrı kullanıcı onayı gerekir. Signup kapalı kalır. Başlangıç 54 migration, son sürüm `202611060001`. Hedef 55 migration, son sürüm `202612090001`.
+
+1. DEV panelinde Data API Exposed Schemas `graphql_public, public`, Extra Search Path `public, extensions` ve Automatically expose new tables kapalı olmalı. `driveit_private` iki listede de bulunmamalı.
+2. `tool/a313_dev_deployment_readiness.sql` sorgusunu DEV SQL Editor'da çalıştır. `candidate_rows=0` ve özel şema yokluğu beklenir. `account_deletion_active(uuid)` public altında, `SECURITY DEFINER`, sahibi `postgres`, boş `search_path`, `anon=false`, `authenticated=true`, `service_role=true` olmalı. Fonksiyon gövdesi `202611010003` ile, `account_deletion_assert_active` ve topic wrapper çağrıları `202611010001` ile eşleşmeli. `attach_world_publish_source` için aynı migration'ın enjekte ettiği silme guard'ı, `auth.uid()` kontrolü ve owner filtreli UPDATE doğrulanmalı. Sonuçları ve politika tanımlarını erişimi kısıtlı yerde sakla. Beklenmedik farkta dur.
+3. Onay sonrası ayrı bir çalışma dizinine doğrulanmış 54 tarihsel dosyayı ve `202612090001_account_deletion_rpc_privacy.sql` dosyasını koy. Onaylı DEV bağlantı değerini süreç belleğinde tut. `supabase migration list --db-url $env:DRIVEIT_DEV_DB_URL --workdir $devWorkdir` çıktısında 54 eşleşme ve yalnız `202612090001` için eksik uzak sürüm beklenir. Hedef proje ve liste eşleşirse `supabase migration up --db-url $env:DRIVEIT_DEV_DB_URL --workdir $devWorkdir` çalıştır. SQL `BEGIN`/`COMMIT` ile tek transaction olarak uygulanır. Şema cache bildirimi commit ile teslim edilir. İşlem reddedilirse ledger'ı onarma veya yeniden çalıştırma öncesinde gerçek şema ve ledger'ı tekrar oku.
+4. Aynı salt okunur sorguyu yeniden çalıştır. 55 satır ve `candidate_rows=1` beklenir. Public helper kaybolmalı. Özel helper için yalnız authenticated istemci rolünün `EXECUTE` hakkı olmalı, istemci rollerinde şema `USAGE` olmamalı. Policy ifadeleri özel helper'a işaret etmeli. Servis rolüne açık D5 assertion ve authenticated topic wrapper kendi ACL'lerini korumalı. Auth trigger etkin kalmalı, `handle_new_user` için anon ve authenticated EXECUTE kapalı olmalı. `rls_auto_enable` tanım ve ACL'si başlangıç çıktısıyla aynı olmalı.
+5. PostgREST schema cache yenilenmesini doğrula. API şema tanıtımında public helper görünmemeli ve özel şema istemcinin seçebildiği listede olmamalı. Yetkili yerel regresyon sonuçlarını kabul kaydına ekle. Hosted veri yazan testler için ayrıca onay gerekir.
+
+## Canlı DEV deployment kabulü — 9 Aralık 2026
+
+- Hedef `viqngnjfgknpxtoapzcg`; proje `ACTIVE_HEALTHY`, Auth signup kapalı.
+- Başlangıç ledger'ı yerel ve canlı 54/54 eşleşti. Yalnız `202612090001_account_deletion_rpc_privacy.sql` bekliyordu. CLI `migration up` yalnız bu migration'ı başarıyla uyguladı. Son ledger 55/55 ve son sürüm `202612090001`.
+- Uygulanan migration SHA-256 `6D24ADA40075154213EA78450A22D0BD167682D83C933775096EDF633ACF6B0E`; test edilen yerel dosya ve onaylı paketle eşleşti.
+- Canlı katalogda `account_deletion_active(uuid)` yalnız `driveit_private` şemasında. Şema `USAGE` anon, authenticated ve service_role için kapalı. Fonksiyon `SECURITY DEFINER`, sahibi postgres, boş search_path ile çalışıyor. Sadece authenticated `EXECUTE` yetkisine sahip. Eski public RPC yok.
+- Önceden var olan sekiz RLS policy özel yardımcıya yeniden bağlandı. Auth trigger aynı kaldı. `handle_new_user` anon/authenticated EXECUTE yetkileri kapandı. `rls_auto_enable` ve etkin `ensure_rls` event trigger'ı aynı kaldı. Grup Sürüşü sunucu gate'i kapalı.
+- Anonim DEV HTTP GET kabulü geçti. Bilinen public RPC erişilebilir, kaldırılmış RPC `404/PGRST202`, `driveit_private` şema seçimi `406/PGRST106` döndürdü. Management API public OpenAPI tanıtımında kaldırılmış RPC bulunmuyor. Publishable key yalnız süreç belleğinden kullanıldı.
+- Migration öncesi HTTP sızıntı testi çalıştırılmadı. Canlı authenticated HTTP kabulü DEV Auth aşamasına bırakıldı. rls_auto_enable ACL incelemesi ayrı yayın öncesi iş olarak kalıyor. D5 uçtan uca silme kabulü PENDING. Migration PROD'a uygulanmadı. Legacy API anahtarı uyumluluk kontrolü PROD yayın öncesinde yapılacak.
+
+Migration transaction'ı başarısızsa PostgreSQL değişiklikleri geri alır. Başarılı commit sonrasında bir regresyon varsa signup kapalı kalır. Önce sorun gideren ileri yönlü patch hazırlanır. Geçici geri dönüş gerekirse private helper aynı yerde ve şema erişimi kapalı tutulur. Kaydedilen fonksiyon ve policy tanımlarından yalnız bozulan davranış geri getirilir, private helper referansları korunur. Public owner sorgusu ve eski ACL geri getirilmez. Şema değişikliği ile ledger ayrı ayrı doğrulanır. Geri dönüş patch'i önce bağımsız yığında sınanır.
+
+## Ayrı yayın öncesi güvenlik işi
+
+`rls_auto_enable()` ACL uyarısını gerçek `ensure_rls` event trigger'ını içeren platform eşdeğeri bir ortamda doğrula. Event trigger kurulumunu, client EXECUTE durumunu ve yeni public tablolarda RLS'nin etkinleşmesini kontrol et. ACL daraltması gerekiyorsa bağımsız bir migration ile uygula. Bu iş `202612090001` kapsamının dışındadır.

@@ -7,6 +7,8 @@ import 'play_auth_runtime_policy.dart';
 import 'supabase_environment_policy.dart';
 import 'supabase_public_key_policy.dart';
 import 'play_release_profile.dart';
+import '../features/dev_acceptance/isolated_dev_profile_policy.dart';
+import 'isolated_dev_auth_transport.dart';
 
 /// Compile-time client configuration. Only the public publishable key belongs
 /// in a client app; secret/service-role keys must never be supplied here.
@@ -37,6 +39,9 @@ abstract final class SupabaseBootstrap {
   static bool _isPlayPackage = false;
 
   static bool get isInitialized => _initialized;
+  static bool get isIsolatedDevAuth =>
+      _initialized && IsolatedDevProfilePolicy.authEnabled;
+  static bool get isCloudDataEnabled => _initialized && !isIsolatedDevAuth;
   static bool get isPlayPackage => _isPlayPackage;
   static String _applicationId = 'com.osaracx.driveit';
   static String get applicationId => _applicationId;
@@ -62,9 +67,41 @@ abstract final class SupabaseBootstrap {
         autoRefreshToken: false,
       );
 
+  @visibleForTesting
+  static bool permitsBootstrapProfile({
+    required bool authEnabled,
+    required bool conflictingFeature,
+    required bool testProfileEnabled,
+    required bool isolatedAndroidTest,
+    required bool android,
+    required bool debug,
+    required bool playRelease,
+    required String applicationId,
+    required String url,
+    required String publishableKey,
+    required bool mapsAcceptance,
+  }) {
+    if (!authEnabled) return !isolatedAndroidTest || playRelease;
+    return !conflictingFeature &&
+        IsolatedDevProfilePolicy.permits(
+          testProfileEnabled: testProfileEnabled,
+          isolatedAndroidTest: isolatedAndroidTest,
+          android: android,
+          debug: debug,
+          playRelease: playRelease,
+          applicationId: applicationId,
+          supabaseUrl: url,
+          supabasePublishableKey: publishableKey,
+          auth: authEnabled,
+          mapsAcceptance: mapsAcceptance,
+        );
+  }
+
   static Future<bool> initializeIfConfigured() async {
     if (_initialized) return true;
-    if (isIsolatedAndroidTest && !PlayReleaseProfile.selected) {
+    if (isIsolatedAndroidTest &&
+        !PlayReleaseProfile.selected &&
+        !IsolatedDevProfilePolicy.authEnabled) {
       if (kDebugMode) {
         debugPrint(
           '[SUPABASE] Disabled in isolated Android integration tests.',
@@ -87,6 +124,23 @@ abstract final class SupabaseBootstrap {
         throw StateError('Supabase client key is not a publishable key');
       }
       final package = await PackageInfo.fromPlatform();
+      if (!permitsBootstrapProfile(
+        authEnabled: IsolatedDevProfilePolicy.authEnabled,
+        conflictingFeature: IsolatedDevProfilePolicy.conflictingFeature,
+        testProfileEnabled: IsolatedDevProfilePolicy.enabled,
+        isolatedAndroidTest: isIsolatedAndroidTest,
+        android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+        debug: kDebugMode,
+        playRelease: PlayReleaseProfile.selected,
+        applicationId: package.packageName,
+        url: SupabaseConfig.url,
+        publishableKey: SupabaseConfig.publishableKey,
+        mapsAcceptance: const bool.fromEnvironment(
+          'DRIVEIT_ISOLATED_MAPS_ACCEPTANCE',
+        ),
+      )) {
+        throw StateError('Isolated DEV Auth configuration rejected');
+      }
       if (PlayReleaseProfile.name.isNotEmpty && !PlayReleaseProfile.selected) {
         throw StateError('Unknown release profile');
       }
@@ -120,6 +174,9 @@ abstract final class SupabaseBootstrap {
       await Supabase.initialize(
         url: SupabaseConfig.url,
         publishableKey: SupabaseConfig.publishableKey,
+        httpClient: IsolatedDevProfilePolicy.authEnabled
+            ? IsolatedDevAuthTransport()
+            : null,
         authOptions:
             package.packageName == 'com.osaracx.driveit' ||
                 PlayReleaseProfile.selected

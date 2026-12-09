@@ -58,6 +58,7 @@ dependencies:
   flutter_secure_storage: 11.2.0
 
 dev_dependencies:
+  shared_preferences: ^2.5.5
   integration_test:
     sdk: flutter
   sqflite_common_ffi: ^2.3.6

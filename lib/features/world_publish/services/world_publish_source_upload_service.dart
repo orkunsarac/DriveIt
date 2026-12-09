@@ -25,7 +25,7 @@ abstract interface class WorldPublishSourceGateway {
 
 class SupabaseWorldPublishSourceGateway implements WorldPublishSourceGateway {
   SupabaseClient? get _client =>
-      SupabaseBootstrap.isInitialized && !SupabaseBootstrap.isPlayPackage
+      SupabaseBootstrap.isCloudDataEnabled && !SupabaseBootstrap.isPlayPackage
       ? Supabase.instance.client
       : null;
 

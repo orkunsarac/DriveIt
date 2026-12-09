@@ -73,7 +73,7 @@ Future<String?> _profileUsername(SupabaseClient client, String owner) async {
 
 class SupabaseWorldPublishGateway implements WorldPublishGateway {
   SupabaseClient? get _client =>
-      SupabaseBootstrap.isInitialized && !SupabaseBootstrap.isPlayPackage
+      SupabaseBootstrap.isCloudDataEnabled && !SupabaseBootstrap.isPlayPackage
       ? Supabase.instance.client
       : null;
 

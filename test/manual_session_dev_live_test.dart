@@ -132,6 +132,9 @@ void main() {
         await sdk.dispose();
       }
     },
+    skip: Platform.environment['DRIVEIT_RUN_LIVE_SESSION_TEST'] == 'true'
+        ? false
+        : 'Requires explicit DRIVEIT_RUN_LIVE_SESSION_TEST=true opt-in.',
     timeout: const Timeout(Duration(minutes: 3)),
   );
 }

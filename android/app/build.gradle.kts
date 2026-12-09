@@ -46,6 +46,7 @@ val driveItMapsAcceptance =
     "DRIVEIT_ISOLATED_MAPS_ACCEPTANCE=true" in decodedDartDefines
 val driveItIsolatedDevApp =
     "DRIVEIT_ISOLATED_DEV_APP=true" in decodedDartDefines
+val driveItIsolatedDevAuth = profileDefine("DRIVEIT_ISOLATED_DEV_AUTH") == "true"
 val driveItLocalOwnerActivation =
     providers.gradleProperty("driveItLocalOwnerActivation").orNull == "true" ||
         "DRIVEIT_LOCAL_OWNER_ACTIVATION=true" in decodedDartDefines
@@ -114,12 +115,17 @@ if (driveItManualDevAcceptance && !driveItIsolatedTest) {
 if (driveItManualDevAcceptance && driveItPlayRelease) {
     throw GradleException("Manual DEV acceptance cannot be built as a Play release.")
 }
+if (driveItIsolatedDevAuth && (!driveItIsolatedDevApp ||
+        profileDefine("SUPABASE_URL") != "https://viqngnjfgknpxtoapzcg.supabase.co" ||
+        profileDefine("SUPABASE_PUBLISHABLE_KEY")?.matches(Regex("^sb_publishable_[A-Za-z0-9_-]+$")) != true)) {
+    throw GradleException("Isolated DEV Auth requires the isolated app profile and exact DEV Supabase configuration.")
+}
 if (driveItIsolatedDevApp &&
     (!driveItIsolatedTest || driveItPlayRelease || closedBeta ||
-        decodedDartDefines.any {
+        (!driveItIsolatedDevAuth && decodedDartDefines.any {
             it.startsWith("SUPABASE_URL=") ||
                 it.startsWith("SUPABASE_PUBLISHABLE_KEY=")
-        } ||
+        }) ||
         listOf(
             "DRIVEIT_LOCAL_OWNER_ACTIVATION=true",
             "DRIVEIT_ACCOUNT_SYNC_ENABLED=true",
@@ -128,7 +134,10 @@ if (driveItIsolatedDevApp &&
             "DRIVEIT_GROUP_DRIVE_ENABLED=true",
             "DRIVEIT_MANUAL_DEV_ACCEPTANCE=true",
         ).any { it in decodedDartDefines } ||
-        gradle.startParameter.taskNames.none { it.contains("Debug", ignoreCase = true) })) {
+        gradle.startParameter.taskNames.none { it.contains("Debug", ignoreCase = true) } ||
+        (driveItIsolatedDevAuth && gradle.startParameter.taskNames.any {
+            it.contains("Release", ignoreCase = true) || it.contains("Profile", ignoreCase = true)
+        }))) {
     throw GradleException(
         "Isolated DEV app profile requires an offline isolated debug APK only.",
     )

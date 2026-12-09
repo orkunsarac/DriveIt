@@ -72,7 +72,7 @@ class SupabasePlanetTraceDetailRepository
         throw const PlanetDetailFailure('unauthorized');
       }
     }
-    if (!SupabaseBootstrap.isInitialized ||
+    if (!SupabaseBootstrap.isCloudDataEnabled ||
         Supabase.instance.client.auth.currentSession == null) {
       throw const PlanetDetailFailure('unauthorized');
     }

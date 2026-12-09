@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../config/isolated_dev_auth_transport.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -119,8 +120,8 @@ class _PinnedRecoverySession {
 
   final Session session;
   final String userId;
-  final LocalOwnerLease lease;
-  final int epoch;
+  final LocalOwnerLease? lease;
+  final int? epoch;
 }
 
 abstract final class AccountUsernameAvailability {
@@ -310,7 +311,7 @@ class SupabaseAccountService extends ChangeNotifier
     if (recovery != null &&
         (owner.epoch != recovery.epoch ||
             owner.state != LocalOwnerState.ready ||
-            !recovery.lease.isCurrent)) {
+            recovery.lease?.isCurrent != true)) {
       _pinnedRecovery = null;
     }
     if (!_requiresScopedProfile || _identitySubscription == null) return;
@@ -747,13 +748,15 @@ class SupabaseAccountService extends ChangeNotifier
     final client = _client;
     final recovery = _pinnedRecovery;
     final owner = _controlledOwner;
-    if (client == null || recovery == null || owner == null) {
+    if (client == null ||
+        recovery == null ||
+        (owner == null && !SupabaseBootstrap.isIsolatedDevAuth)) {
       throw const AccountServiceException.unavailable();
     }
     final validation = AccountInputRules.validatePassword(newPassword);
     if (validation != null) throw AccountServiceException(validation);
     try {
-      await owner.authorizeIdentityChange(() async {
+      await _runRecoveryAction(owner, () async {
         _requirePinnedRecovery(client, owner, recovery);
         final verified = await client.auth.getUser(
           recovery.session.accessToken,
@@ -813,19 +816,19 @@ class SupabaseAccountService extends ChangeNotifier
     final owner = _controlledOwner;
     final observed = _observedPasswordRecoverySession;
     if (client == null ||
-        owner == null ||
+        (owner == null && !SupabaseBootstrap.isIsolatedDevAuth) ||
         callbackSession.user.isAnonymous ||
         !_sameSession(observed, callbackSession)) {
       throw const AccountServiceException.unavailable();
     }
-    final lease = owner.lease;
+    final lease = owner?.lease;
     final ticket = _PinnedRecoverySession(
       session: callbackSession,
       userId: callbackSession.user.id,
       lease: lease,
-      epoch: lease.epoch,
+      epoch: lease?.epoch,
     );
-    await owner.authorizeIdentityChange(() async {
+    await _runRecoveryAction(owner, () async {
       if (!_sameSession(_observedPasswordRecoverySession, callbackSession)) {
         throw const AccountServiceException(
           'Kurtarma bağlantısı kullanılmış veya oturum değişmiş.',
@@ -845,6 +848,11 @@ class SupabaseAccountService extends ChangeNotifier
     });
   }
 
+  Future<void> _runRecoveryAction(
+    LocalOwnerLifecycle? owner,
+    Future<void> Function() action,
+  ) => owner == null ? action() : owner.authorizeIdentityChange(action);
+
   bool _sameSession(Session? left, Session right) =>
       left?.user.id == right.user.id &&
       left?.accessToken == right.accessToken &&
@@ -852,17 +860,20 @@ class SupabaseAccountService extends ChangeNotifier
 
   void _requirePinnedRecovery(
     SupabaseClient client,
-    LocalOwnerLifecycle owner,
+    LocalOwnerLifecycle? owner,
     _PinnedRecoverySession ticket, {
     bool requireRegistered = true,
   }) {
     final current = client.auth.currentSession;
-    final active = owner.lease;
+    final active = owner?.lease;
+    final ownerMatches = owner == null
+        ? SupabaseBootstrap.isIsolatedDevAuth && ticket.lease == null
+        : owner.epoch == ticket.epoch &&
+              identical(active, ticket.lease) &&
+              active?.owner.userId == ticket.userId &&
+              ticket.lease?.isCurrent == true;
     if ((requireRegistered && !identical(_pinnedRecovery, ticket)) ||
-        owner.epoch != ticket.epoch ||
-        !identical(active, ticket.lease) ||
-        active.owner.userId != ticket.userId ||
-        !ticket.lease.isCurrent ||
+        !ownerMatches ||
         current?.user.id != ticket.userId ||
         current?.accessToken != ticket.session.accessToken ||
         current?.refreshToken != ticket.session.refreshToken ||
@@ -876,12 +887,17 @@ class SupabaseAccountService extends ChangeNotifier
   SupabaseClient _newRecoveryClient() {
     final factory = _testRecoveryClientFactory;
     if (factory != null) return factory();
-    if (!SupabaseConfig.isConfigured || !SupabaseBootstrap.usesControlledAuth) {
+    if (!SupabaseConfig.isConfigured ||
+        !(SupabaseBootstrap.usesControlledAuth ||
+            SupabaseBootstrap.isIsolatedDevAuth)) {
       throw const AccountServiceException.unavailable();
     }
     return SupabaseClient(
       SupabaseConfig.url,
       SupabaseConfig.publishableKey,
+      httpClient: SupabaseBootstrap.isIsolatedDevAuth
+          ? IsolatedDevAuthTransport()
+          : null,
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
   }

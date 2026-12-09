@@ -68,7 +68,8 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
   const mapsAcceptance = bool.fromEnvironment(
     'DRIVEIT_ISOLATED_MAPS_ACCEPTANCE',
   );
-  if (IsolatedDevProfilePolicy.enabled) {
+  if (IsolatedDevProfilePolicy.enabled ||
+      IsolatedDevProfilePolicy.authEnabled) {
     final package = await PackageInfo.fromPlatform();
     final permitted = IsolatedDevProfilePolicy.permits(
       testProfileEnabled: IsolatedDevProfilePolicy.enabled,
@@ -80,11 +81,16 @@ Future<ControlledOwnershipRuntime?> startDriveIt({
       supabaseUrl: SupabaseConfig.url,
       supabasePublishableKey: SupabaseConfig.publishableKey,
       mapsAcceptance: mapsAcceptance,
+      auth: IsolatedDevProfilePolicy.authEnabled,
     );
     final nativePermitted = await const MethodChannel(
       'driveit/device_archive_security',
     ).invokeMethod<bool>('isIsolatedDevProfileAllowed');
-    if (!permitted || nativePermitted != true) {
+    if (!permitted ||
+        nativePermitted != true ||
+        gate.enabled ||
+        controlled != null ||
+        IsolatedDevProfilePolicy.conflictingFeature) {
       throw StateError('Isolated DEV app profile guard rejected this build');
     }
   }
@@ -391,7 +397,7 @@ Future<void> _legacyBootstrap() async {
   final recovery = await ForegroundService.isDriveActive();
   await ProfileStorageService.open();
   await SupabaseBootstrap.initializeIfConfigured();
-  if (!isolatedDevProfile) {
+  if (!isolatedDevProfile || SupabaseBootstrap.isIsolatedDevAuth) {
     SupabaseAccountService.instance.startIdentitySync();
   }
   final onboardingCompleted = isolatedDevProfile

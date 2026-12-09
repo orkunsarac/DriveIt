@@ -40,7 +40,7 @@ class SupabasePlanetMapRepository
         );
       }
     }
-    if (!SupabaseBootstrap.isInitialized) {
+    if (!SupabaseBootstrap.isCloudDataEnabled) {
       throw const PlanetReadFailure(
         'Çevrimiçi gezegen hizmeti şu anda kullanılamıyor.',
       );
